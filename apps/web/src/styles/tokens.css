@@ -205,14 +205,17 @@
      Phones go full bleed (app.css), where an inset would only cost width. */
   --frame-gap: 8px;
   --frame-radius: var(--blob-radius-lg);
-  /* What a row on the ground does under the pointer, when it is where you are, and when
-     it is pressed. Mixed against whatever the ground is rather than fixed steps: the
-     palette's hover and selection washes were tuned on near-white, and on the tint they
-     are the ground's own colour give or take a point. Ink deepens a light ground and
-     lifts a dark one, so one rule serves both themes and every custom palette. */
-  --ground-hover: color-mix(in oklab, var(--text) 6%, transparent);
-  --ground-press: color-mix(in oklab, var(--text) 10%, transparent);
-  --ground-selected: color-mix(in oklab, var(--blob-accent) 13%, transparent);
+  /* What a row on the ground does under the pointer, and when it is pressed, and the
+     colour of secondary text there. The ground draws with the sidebar's own colours and
+     never the page's: a dark sidebar beside a white page would otherwise take the page's
+     dark ink for its washes and vanish. The washes are the sidebar's foreground at 6% and
+     10%, which deepens a light ground and lifts a dark one, so one rule serves both
+     themes and every custom palette. Secondary text is the foreground mixed toward the
+     ground (72% foreground, 4.5:1 or better on it in both defaults). The selected row has
+     no wash of its own: it wears `--sidebar-accent`. */
+  --ground-hover: color-mix(in oklab, var(--sidebar-foreground) 6%, transparent);
+  --ground-press: color-mix(in oklab, var(--sidebar-foreground) 10%, transparent);
+  --ground-muted: color-mix(in oklab, var(--sidebar-foreground) 72%, var(--sidebar));
   --elev-frame:
     0 0 0 1px var(--hairline), 0 1px 2px rgb(var(--shadow-ink) / 4%),
     0 8px 24px -14px rgb(var(--shadow-ink) / 14%);

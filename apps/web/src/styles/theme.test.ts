@@ -13,99 +13,30 @@ import { compile } from 'tailwindcss';
 import { describe, expect, it } from 'vitest';
 import { contrastRatio, parseColor, toHex, type Rgb } from '../lib/color.ts';
 import { B0_HEX } from '../lib/theme.ts';
-
-const STYLES = new URL('.', import.meta.url).pathname;
-
-interface Rule {
-  /** The selector or at-rule before the brace, whitespace collapsed, quotes single. */
-  prelude: string;
-  declarations: Map<string, string>;
-  /** Anything else that ends in `;` inside the block — `@slot`, `@apply …`. */
-  statements: string[];
-  children: Rule[];
-}
-
-/** `front` at `amount` over `back` — `color-mix(in srgb, front <amount>, back)`. */
-const mix = (front: Rgb, back: Rgb, amount: number): Rgb => ({
-  red: front.red * amount + back.red * (1 - amount),
-  green: front.green * amount + back.green * (1 - amount),
-  blue: front.blue * amount + back.blue * (1 - amount),
-  alpha: 1,
-});
-
-const normalise = (text: string) => text.replace(/"/g, "'").replace(/\s+/g, ' ').trim();
-
-/** Just enough of a CSS parser for two hand-written files: blocks, and what is in them. */
-function parse(css: string): Rule[] {
-  const code = css.replace(/\/\*[\s\S]*?\*\//g, '');
-  function block(start: number): { rule: Omit<Rule, 'prelude'>; end: number } {
-    const rule: Omit<Rule, 'prelude'> = { declarations: new Map(), statements: [], children: [] };
-    let buffer = '';
-    const flush = () => {
-      const text = normalise(buffer);
-      buffer = '';
-      if (!text) return;
-      const declaration = /^(--[\w-]+)\s*:\s*([\s\S]*)$/.exec(text);
-      if (declaration) rule.declarations.set(declaration[1]!, declaration[2]!);
-      else rule.statements.push(text);
-    };
-    let index = start;
-    while (index < code.length) {
-      const char = code[index]!;
-      if (char === '{') {
-        const prelude = normalise(buffer);
-        buffer = '';
-        const inner = block(index + 1);
-        rule.children.push({ prelude, ...inner.rule });
-        index = inner.end + 1;
-      } else if (char === '}') {
-        flush();
-        return { rule, end: index };
-      } else if (char === ';') {
-        flush();
-        index += 1;
-      } else {
-        buffer += char;
-        index += 1;
-      }
-    }
-    flush();
-    return { rule, end: index };
-  }
-  return block(0).rule.children;
-}
-
-function find(rules: Rule[], prelude: string): Rule {
-  const found = rules.filter((rule) => rule.prelude === normalise(prelude));
-  expect(found, `exactly one \`${prelude}\` block`).toHaveLength(1);
-  return found[0]!;
-}
-
-const LIGHT = ':root';
-const DARK_MEDIA = '@media (prefers-color-scheme: dark)';
-const DARK_UNCHOSEN = ":root:not([data-theme='light'])";
-const DARK_CHOSEN = ":root[data-theme='dark']";
-
-/** The three blocks a palette has: light, dark by the OS, and dark by the viewer's choice. */
-function palettes(file: string) {
-  const rules = parse(readFileSync(join(STYLES, file), 'utf8'));
-  return {
-    rules,
-    light: find(rules, LIGHT),
-    darkByOs: find(
-      rules.filter((rule) => rule.prelude === DARK_MEDIA).flatMap((rule) => rule.children),
-      DARK_UNCHOSEN,
-    ),
-    darkByChoice: find(rules, DARK_CHOSEN),
-  };
-}
+import {
+  DARK_CHOSEN,
+  DARK_MEDIA,
+  DARK_UNCHOSEN,
+  find,
+  LIGHT,
+  mix,
+  normalise,
+  palettes,
+  parse,
+  STYLES,
+  type Rule,
+} from './testColours.ts';
 
 /**
  * Preset b0 (Nova, Neutral) as ui.shadcn.com/create publishes it, light then dark. Two
- * departures, both for WCAG AA, and Blob does not ship a colour nobody can read: light
+ * departures for WCAG AA, and Blob does not ship a colour nobody can read: light
  * `--muted-foreground` (b0's `oklch(0.556 0 0)` is 4.35:1 on its own `--muted`) and light
  * `--destructive` (b0's `oklch(0.577 0.245 27.325)` is 4.13:1 on the 8% destructive tint
- * Blob's pills and badges are drawn on).
+ * Blob's pills and badges are drawn on). The third is dark `--sidebar-primary` and its
+ * foreground: b0 gives the sidebar its own blue (`oklch(0.488 0.243 264.376)`), but the
+ * ground now draws its brand accents (the mention badge, the selected row's mark) with
+ * `--sidebar-primary`, and the default dark theme's badge would turn blue beside a page
+ * whose `--primary` is not. They are dark `--primary` and `--primary-foreground`.
  */
 const B0: Record<string, [light: string, dark: string | null]> = {
   '--background': ['oklch(1 0 0)', 'oklch(0.145 0 0)'],
@@ -134,8 +65,8 @@ const B0: Record<string, [light: string, dark: string | null]> = {
   '--radius': ['0.625rem', null],
   '--sidebar': ['oklch(0.985 0 0)', 'oklch(0.205 0 0)'],
   '--sidebar-foreground': ['oklch(0.145 0 0)', 'oklch(0.985 0 0)'],
-  '--sidebar-primary': ['oklch(0.205 0 0)', 'oklch(0.488 0.243 264.376)'],
-  '--sidebar-primary-foreground': ['oklch(0.985 0 0)', 'oklch(0.985 0 0)'],
+  '--sidebar-primary': ['oklch(0.205 0 0)', 'oklch(0.922 0 0)'],
+  '--sidebar-primary-foreground': ['oklch(0.985 0 0)', 'oklch(0.205 0 0)'],
   '--sidebar-accent': ['oklch(0.97 0 0)', 'oklch(0.269 0 0)'],
   '--sidebar-accent-foreground': ['oklch(0.205 0 0)', 'oklch(0.985 0 0)'],
   '--sidebar-border': ['oklch(0.922 0 0)', 'oklch(1 0 0 / 10%)'],
@@ -246,7 +177,7 @@ describe('styles/theme.css — preset b0', () => {
 });
 
 describe('lib/theme.ts — b0 as hex', () => {
-  it("is what theme.css says, for the colours a theme is drawn with when it sets none", () => {
+  it('is what theme.css says, for the colours a theme is drawn with when it sets none', () => {
     // The theme editor's swatches, the palette previews and the browser chrome cannot
     // wear a stylesheet, so they carry b0's values as hex. They must not drift from it.
     const { light, darkByOs } = palettes('theme.css');
