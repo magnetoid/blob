@@ -62,7 +62,13 @@ async def pair(client: Client, monkeypatch: pytest.MonkeyPatch) -> dict[str, Any
     )
     assert granted.status == 200, granted.body
 
-    state: dict[str, Any] = {"scripts": {}, "seen": {}, "slow": set(), "tasks": []}
+    state: dict[str, Any] = {
+        "scripts": {},
+        "seen": {},
+        "slow": set(),
+        "tasks": [],
+        "net": True,
+    }
     real = httpx.AsyncClient
 
     async def handler(request: httpx.Request) -> httpx.Response:
@@ -113,14 +119,23 @@ async def pair(client: Client, monkeypatch: pytest.MonkeyPatch) -> dict[str, Any
 
 
 async def settle(pair: dict[str, Any]) -> None:
-    """Every run the conversation set going, finished — including hops started on the way."""
+    """Every run the conversation set going, finished — including hops started on the way.
+
+    Once all is quiet the net is cast, as the worker casts it every minute: a hop that
+    finishes a moment before its asker begins waiting finds nobody to wake, and only the
+    net carries that asker on. A test about a wait the net has not reached yet says so,
+    with `state["net"] = False`.
+    """
     tasks: list[asyncio.Task[Any]] = pair["state"]["tasks"]
     for _ in range(600):
         await asyncio.sleep(0.05)
-        if tasks and all(task.done() for task in tasks):
-            await asyncio.sleep(0.2)
-            if all(task.done() for task in tasks):
-                break
+        if not tasks or not all(task.done() for task in tasks):
+            continue
+        await asyncio.sleep(0.2)
+        if not all(task.done() for task in tasks):
+            continue
+        if not pair["state"]["net"] or not await agui_job.resume_waiting_runs():
+            break
     for task in tasks:
         task.result()
 
@@ -345,6 +360,7 @@ class TestWaitingHoldsNothing:
             return None
 
         monkeypatch.setattr(agui_outcome, "_wake_askers", deaf)
+        pair["state"]["net"] = False
         await ask_helper(
             pair,
             "@Helper plan it",
@@ -398,6 +414,7 @@ class TestWaitingHoldsNothing:
         # One run per chain: the hop is turned away in silence, and leaves no run.
         monkeypatch.setattr(agent_chains, "MAX_RUNS_PER_CHAIN", 1)
         monkeypatch.setattr(agui_delegate, "NO_RUN_GRACE_SEC", 0.0)
+        pair["state"]["net"] = False
         await ask_helper(
             pair,
             "@Helper plan it",
