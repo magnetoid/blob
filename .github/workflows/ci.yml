@@ -45,6 +45,7 @@ jobs:
 
     env:
       NODE_ENV: test
+      UV_PYTHON: '3.15' # TEMPORARY: dropped before merge
       DATABASE_URL: postgres://blob:blob@localhost:5432/blob_test
       REDIS_URL: redis://localhost:6379/15
       SESSION_SECRET: ci-secret-that-is-at-least-32-characters-long
