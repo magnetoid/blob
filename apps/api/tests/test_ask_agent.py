@@ -123,10 +123,12 @@ async def settle(pair: dict[str, Any]) -> None:
 
     Once all is quiet the net is cast, as the worker casts it every minute: a hop that
     finishes a moment before its asker begins waiting finds nobody to wake, and only the
-    net carries that asker on. A test about a wait the net has not reached yet says so,
-    with `state["net"] = False`.
+    net carries that asker on. Cast once, not until it comes up empty: a run nothing can
+    carry on (a worker lost each time it tries) is handed on for ever. A test about a wait
+    the net has not reached yet says so, with `state["net"] = False`.
     """
     tasks: list[asyncio.Task[Any]] = pair["state"]["tasks"]
+    net = pair["state"]["net"]
     for _ in range(600):
         await asyncio.sleep(0.05)
         if not tasks or not all(task.done() for task in tasks):
@@ -134,8 +136,9 @@ async def settle(pair: dict[str, Any]) -> None:
         await asyncio.sleep(0.2)
         if not all(task.done() for task in tasks):
             continue
-        if not pair["state"]["net"] or not await agui_job.resume_waiting_runs():
+        if not net or not await agui_job.resume_waiting_runs():
             break
+        net = False
     for task in tasks:
         task.result()
 
