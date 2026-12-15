@@ -93,6 +93,15 @@ describe('styles/tokens.css — the ground', () => {
 const SRC = join(STYLES, '..');
 const read = (file: string) => readFileSync(join(SRC, file), 'utf8');
 
+/*
+ * The scan below reads the class strings written in the files it lists, and nothing else.
+ * It cannot see a colour that arrives through a component's variants: shadcn's
+ * `Button variant="ghost"` hovers and opens with `bg-muted text-foreground` and focuses
+ * with `ring-ring`, all the page's, and the ground's ghost buttons (the top bar's, the
+ * console nav's Back) wear them. That is a known gap, left for the next release, because
+ * giving those buttons the ground's wash changes hover for every preset.
+ */
+
 /**
  * Every file that draws on the ground (the channel list, the top bar and the console nav),
  * and so wears the sidebar's colours and `--ground-*`, never the page's. A denylist, not an
@@ -116,6 +125,7 @@ const PAGE_COLOURS = new RegExp(
       'text-secondary-foreground',
       'text-accent-foreground',
       'text-card-foreground',
+      'text-popover-foreground',
       'text-primary',
       'text-primary-foreground',
       'bg-primary',
@@ -124,12 +134,23 @@ const PAGE_COLOURS = new RegExp(
       'bg-accent',
       'bg-secondary',
       'bg-background',
+      'bg-card',
+      'bg-popover',
+      'bg-input',
       'border-ring',
       'border-border',
       'border-input',
+      'border-primary',
+      'ring-ring',
+      'outline-ring',
       'text-destructive',
       'bg-destructive',
     ].map((name) => `(?<![\\w-])${name}(?![\\w-])`),
+    // Arbitrary values: `text-(--muted-foreground)`, `bg-[var(--primary)]`.
+    ...['--muted-foreground', '--primary', '--foreground'].flatMap((name) => [
+      `var\\(${name}\\)`,
+      `\\(${name}\\)`,
+    ]),
     '--blob-accent',
     '--text\\)',
     '--bg\\)',
@@ -137,17 +158,48 @@ const PAGE_COLOURS = new RegExp(
   'g',
 );
 
+interface Allowance {
+  /**
+   * What ties the allowance to one element: a class in the same quoted string as the colour
+   * (`quoted`), or the JSX element whose attributes hold that string (`element`) — for a
+   * surface whose class lives in shadcn's component rather than in this file's string.
+   */
+  pin: { quoted: string } | { element: string };
+  colour: string;
+  reason: string;
+}
+
 /**
  * The only places a page colour may stand on the ground: an element on a page surface of its
- * own. Each is pinned to the quoted string that also holds `surface`, so the allowance
- * cannot be satisfied by any other element.
+ * own. Each is pinned (`Allowance.pin`), and the test after the scan holds each to exactly
+ * one use, so an allowance cannot be satisfied by any other element.
  */
-const ALLOWANCES: Record<string, { surface: string; colour: string; reason: string }[]> = {
+const ALLOWANCES: Record<string, Allowance[]> = {
   'features/shell/TopBar.tsx': [
     {
-      surface: 'bg-card',
+      pin: { quoted: 'bg-card' },
+      colour: 'bg-card',
+      reason: 'the search field is a page surface on the ground, like a card',
+    },
+    {
+      pin: { quoted: 'bg-card' },
       colour: 'text-muted-foreground',
       reason: 'the search field is a bg-card surface on the ground, so its text keeps page colours',
+    },
+  ],
+  'features/console/ConsoleNav.tsx': [
+    {
+      // The field's surface is `bg-background`, set inside shadcn's `SidebarInput`
+      // (components/ui/sidebar.tsx), so no string here holds it: the pin is the element.
+      pin: { element: 'SidebarInput' },
+      colour: 'text-foreground',
+      reason: '"Find a setting" is a page surface on the ground, so what is typed is page text',
+    },
+    {
+      // Drawn inside that field, over its `bg-background`; the only SearchIcon in the file.
+      pin: { element: 'SearchIcon' },
+      colour: 'text-muted-foreground',
+      reason: 'the search icon sits inside the page-surface field, so it keeps page colours',
     },
   ],
 };
@@ -161,6 +213,22 @@ function quotedAround(source: string, index: number): string {
   return source.slice(start, end === -1 ? source.length : end);
 }
 
+/**
+ * The JSX element whose opening tag `index` is in: the nearest `<Name` before it. Good
+ * enough for a className, which is an attribute of the tag it follows; an attribute holding
+ * JSX of its own (`render={<h2 />}`) would answer for that inner element instead.
+ */
+function elementAround(source: string, index: number): string | undefined {
+  const before = source.slice(0, index);
+  return [...before.matchAll(/<([A-Za-z][\w.]*)/g)].at(-1)?.[1];
+}
+
+function pinned(source: string, index: number, pin: Allowance['pin']): boolean {
+  return 'quoted' in pin
+    ? quotedAround(source, index).includes(pin.quoted)
+    : elementAround(source, index) === pin.element;
+}
+
 /** The page colours a file draws with that no allowance covers, as `name@line`. */
 function pageColours(file: string): string[] {
   const source = read(file);
@@ -169,8 +237,7 @@ function pageColours(file: string): string[] {
   for (const match of source.matchAll(PAGE_COLOURS)) {
     const allowed = allowances.some(
       (allowance) =>
-        match[0] === allowance.colour &&
-        quotedAround(source, match.index).includes(allowance.surface),
+        match[0] === allowance.colour && pinned(source, match.index, allowance.pin),
     );
     if (!allowed) found.push(`${match[0]}@${source.slice(0, match.index).split('\n').length}`);
   }
@@ -178,6 +245,26 @@ function pageColours(file: string): string[] {
 }
 
 describe("the ground's components", () => {
+  it('knows a page colour in every form it is written', () => {
+    const caught = (classes: string) => [...classes.matchAll(PAGE_COLOURS)].map(([name]) => name);
+    expect(
+      caught(
+        'bg-card bg-popover text-popover-foreground focus-visible:ring-ring/50 outline-ring/50 ' +
+          'dark:bg-input/30 border-primary',
+      ),
+    ).toHaveLength(7);
+    expect(
+      caught('text-(--muted-foreground) bg-(--primary) text-[var(--foreground)]'),
+    ).toHaveLength(3);
+    // The sidebar's own names, and the ground's, are what the ground is drawn with.
+    expect(
+      caught(
+        'text-sidebar-foreground bg-sidebar-primary ring-sidebar-ring text-(--ground-muted) ' +
+          'bg-[var(--sidebar-primary)] text-(--sidebar-foreground) border-sidebar-border',
+      ),
+    ).toEqual([]);
+  });
+
   it.each(GROUND_FILES)('%s draws nothing with a page colour', (file) => {
     expect(pageColours(file)).toEqual([]);
   });
@@ -185,11 +272,12 @@ describe("the ground's components", () => {
   it.each(Object.entries(ALLOWANCES))(
     '%s uses each of its allowances, once',
     (file, allowances) => {
-      for (const { surface, colour } of allowances) {
+      const source = read(file);
+      for (const { pin, colour } of allowances) {
         const used = [
-          ...read(file).matchAll(new RegExp(`(?<![\\w-])${colour}(?![\\w-])`, 'g')),
-        ].filter((match) => quotedAround(read(file), match.index).includes(surface));
-        expect(used, `${colour} beside ${surface}`).toHaveLength(1);
+          ...source.matchAll(new RegExp(`(?<![\\w-])${colour}(?![\\w-])`, 'g')),
+        ].filter((match) => pinned(source, match.index, pin));
+        expect(used, `${colour} pinned to ${JSON.stringify(pin)}`).toHaveLength(1);
       }
     },
   );

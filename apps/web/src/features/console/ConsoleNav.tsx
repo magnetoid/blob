@@ -167,17 +167,19 @@ export function ConsoleNav({
                 : 'You are an admin. Only the owner can change roles.')}
           </p>
         </div>
+        {/* The field is a page surface on the ground (`SidebarInput` fills it with the page's
+            background), as the top bar's search is, so it and its icon wear page colours. */}
         <div className="relative">
           <SearchIcon
             size="sm"
-            className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-(--ground-muted)"
+            className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-muted-foreground"
           />
           <SidebarInput
             value={filter}
             onChange={(e) => setFilter(e.target.value)}
             placeholder="Find a setting"
             aria-label="Filter sections"
-            className="pl-8"
+            className="pl-8 text-foreground"
           />
         </div>
       </SidebarHeader>
