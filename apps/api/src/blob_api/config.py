@@ -6,6 +6,7 @@ during the port.
 
 from __future__ import annotations
 
+from email.utils import parseaddr
 from functools import lru_cache
 from typing import Literal
 
@@ -55,6 +56,23 @@ class Settings(BaseSettings):
     SMTP_USER: str | None = None
     SMTP_PASS: str | None = None
     MAIL_FROM: str = "Blob <chat@example.com>"
+    #: Where a reply to an away email goes. Unset, the address in MAIL_FROM — which is
+    #: the mailbox IMAP_* reads on a deployment that answers replies.
+    MAIL_REPLY_TO: str | None = None
+
+    #: Reply by email (ADR 0044). The mailbox the worker reads once a minute for replies to
+    #: Blob's away emails. Off unless host, user and password are all set.
+    IMAP_HOST: str | None = None
+    IMAP_PORT: int = 993
+    #: True: TLS from the first byte (993). False: STARTTLS (143), refused if the server
+    #: does not offer it — the password never crosses in clear.
+    IMAP_SECURE: bool = True
+    IMAP_USER: str | None = None
+    IMAP_PASS: str | None = None
+    IMAP_FOLDER: str = "INBOX"
+    #: Delete Blob's handled replies rather than only marking them read. Leave off when a
+    #: person also reads the mailbox.
+    IMAP_DELETE_HANDLED: bool = False
 
     #: How many proxies append to `X-Forwarded-For` *after* the one that names the real
     #: caller. The proxy nearest the caller contributes their address, so it does not
@@ -295,6 +313,10 @@ class Settings(BaseSettings):
     @field_validator(
         "SMTP_USER",
         "SMTP_PASS",
+        "MAIL_REPLY_TO",
+        "IMAP_HOST",
+        "IMAP_USER",
+        "IMAP_PASS",
         "VAPID_PUBLIC_KEY",
         "VAPID_PRIVATE_KEY",
         "WEB_DIST",
@@ -406,6 +428,14 @@ class Settings(BaseSettings):
         return self.AGENT_SHELL == "ssh" and all(
             (self.AGENT_SHELL_HOST, self.AGENT_SHELL_KEY, self.AGENT_SHELL_HOST_KEY)
         )
+
+    @property
+    def reply_by_email_enabled(self) -> bool:
+        return bool(self.IMAP_HOST and self.IMAP_USER and self.IMAP_PASS)
+
+    @property
+    def reply_to_address(self) -> str:
+        return self.MAIL_REPLY_TO or parseaddr(self.MAIL_FROM)[1]
 
     @property
     def push_enabled(self) -> bool:

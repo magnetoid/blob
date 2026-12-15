@@ -43,7 +43,7 @@ async def send_mail(
     # Written here rather than left to the relay: Gmail refuses a message with no valid
     # Message-ID, and not every relay adds one to mail it did not originate.
     message["Date"] = formatdate(usegmt=True)
-    message["Message-ID"] = make_msgid(domain=_sender_domain())
+    message["Message-ID"] = make_msgid(domain=sender_domain())
     for name, value in (headers or {}).items():
         message[name] = value
     message.set_content(body)
@@ -67,7 +67,7 @@ async def send_mail(
     return True
 
 
-def _sender_domain() -> str:
+def sender_domain() -> str:
     address = parseaddr(settings.MAIL_FROM)[1]
     return address.rpartition("@")[2] or "blob.invalid"
 
@@ -122,4 +122,4 @@ async def probe() -> str:
     return "ok"
 
 
-__all__ = ["probe", "send_invite", "send_mail", "send_password_reset"]
+__all__ = ["probe", "send_invite", "send_mail", "send_password_reset", "sender_domain"]
