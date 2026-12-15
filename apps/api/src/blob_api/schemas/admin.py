@@ -118,6 +118,19 @@ class BackupHealth(CamelModel):
     error: str | None = None
 
 
+class ReplyByEmailHealth(CamelModel):
+    """Whether replies to away emails are being read (ADR 0044): the worker's last look at
+    the mailbox, and what became of this workspace's replies over the last day."""
+
+    enabled: bool
+    #: When the mailbox was last looked at; None before the first time.
+    at: str | None = None
+    ok: bool | None = None
+    error: str | None = None
+    posted: int = 0
+    refused: int = 0
+
+
 class StorageKindOut(CamelModel):
     """One kind of attachment — `file` or `voice` — and what it adds up to."""
 
@@ -176,6 +189,7 @@ class HealthOut(CamelModel):
     storage_bytes: int
     version: str
     backup: BackupHealth | None = None
+    reply_by_email: ReplyByEmailHealth | None = None
 
 
 class WebhookOut(CamelModel):

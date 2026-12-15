@@ -331,6 +331,10 @@ the workspace and ends any. One stateless endpoint at `POST /api/mcp` speaks bot
   still unread while you have no Blob open arrives in one email, at most every 15 minutes
   or once an hour, as Slack does it. Never `@channel`, never something you already read,
   and every email can be stopped from a link without signing in.
+- **Reply by email** — with a mailbox configured (`IMAP_*`), each away email is about one
+  conversation, and answering it posts your reply there, as you: in the thread, in the DM,
+  or under the mention. Only the words above the quote; files meet your upload rules; every
+  rule a message from the app meets is checked again when the reply arrives.
 - **Catch up** — a model-written summary of what you have not read, per channel or across
   the workspace, with Mark as read beside each one. Without a configured model the panel
   says so rather than inventing a summary.
@@ -630,7 +634,7 @@ the one Blob writes into a hosted agent's container, which is a reserved name.)
 </details>
 
 <details>
-<summary><b>Mail</b> — invitations, password resets and away emails, <code>SMTP_*</code></summary>
+<summary><b>Mail</b> — invitations, password resets and away emails, <code>SMTP_*</code>; replies by email, <code>IMAP_*</code></summary>
 
 | Variable | Default |
 |---|---|
@@ -649,6 +653,24 @@ container with `python -m blob_api.reset_link someone@example.com`. **System →
 whether mail is reachable at all, so a server that quietly delivers nothing is visible
 rather than assumed. If the server refuses an away email, Blob stops trying for a quarter
 of an hour and keeps what was waiting for a day.
+
+Replies by email (ADR 0044) are on when a mailbox is configured:
+
+| Variable | Default |
+|---|---|
+| `IMAP_HOST` / `IMAP_PORT` | unset (off) / `993` |
+| `IMAP_SECURE` | `true` — TLS on connect; `false` is STARTTLS on 143, never clear text |
+| `IMAP_USER` / `IMAP_PASS` | unset (off) |
+| `IMAP_FOLDER` | `INBOX` |
+| `IMAP_DELETE_HANDLED` | `false` — Blob's handled replies are marked read; `true` deletes them, one at a time (UID EXPUNGE), never anything else in the folder |
+| `MAIL_REPLY_TO` | the address in `MAIL_FROM` |
+
+The worker reads the mailbox once a minute. It looks only at each new mail's headers and
+opens only replies to its own email, so the mailbox can be the one `MAIL_FROM` sends from,
+even one a person also reads. The relay must keep the `Message-ID` Blob writes — Postfix
+and most submission services do, Amazon SES does not — or replies are ignored. Somebody
+with two-step sign-in keeps the one digest, which cannot be answered. **Health** shows the
+last look at the mailbox and the day's posted and refused replies.
 
 </details>
 
@@ -1073,6 +1095,9 @@ The ADRs live in [`.torsor/architecture/decisions/`](.torsor/architecture/decisi
 | 0039 | Retention removes the talk, never the work, and a hold stops it |
 | 0040 | An agent may come back later, on the same person's say-so |
 | 0041 | A poll is a message, and its votes are public unless it says they are not |
+| 0042 | A Slack export comes in as history, and its people wait for an invitation |
+| 0043 | Blob takes shadcn's look |
+| 0044 | A reply to Blob's email is a message from the person it was sent to |
 
 </details>
 

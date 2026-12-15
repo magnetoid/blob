@@ -145,3 +145,28 @@ export function backupTile(
   }
   return { value: size ? `${size}, ${ago}` : ago, bad: false };
 }
+
+/** The worker looks at the reply mailbox every minute; five without a look is a worker down. */
+const REPLIES_STALE_MS = 5 * 60 * 1000;
+
+/** The Replies by email tile (ADR 0044): off is a choice, not a fault; a mailbox that
+ *  cannot be read, or a worker that stopped looking, is. */
+export function replyByEmailTile(
+  replies: AdminHealth["replyByEmail"],
+  now: number = Date.now(),
+): { value: string; bad: boolean; hint?: string } {
+  if (!replies || !replies.enabled) {
+    return { value: "Off", bad: false };
+  }
+  if (!replies.at) {
+    return { value: "Not checked yet", bad: false, hint: "The worker looks at the mailbox every minute." };
+  }
+  if (!replies.ok) {
+    return { value: "Mailbox unreachable", bad: true, hint: replies.error ?? "The last look at the mailbox failed." };
+  }
+  const today = `${replies.posted} posted, ${replies.refused} refused today`;
+  if (now - Date.parse(replies.at) > REPLIES_STALE_MS) {
+    return { value: today, bad: true, hint: "The mailbox has not been checked for over five minutes. Is the worker running?" };
+  }
+  return { value: today, bad: false };
+}
