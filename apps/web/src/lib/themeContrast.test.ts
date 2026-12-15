@@ -103,20 +103,18 @@ describe('theme contrast', () => {
       expect(
         themeContrastIssues({ '--sidebar': '#ffffff', '--sidebar-foreground': '#767676' }),
       ).toEqual([
-        expect.stringMatching(
-          /^Secondary text in the sidebar is hard to read on the sidebar \(2\.\d\d:1; it needs 4\.5:1\)$/,
-        ),
+        'secondary text in the sidebar (mixed from --sidebar-foreground and --sidebar) is ' +
+          '2.25:1; it needs 4.5:1',
       ]);
     });
 
-    it('says when the selected channel’s colour is hard to read on its own highlight', () => {
+    it('says when the selected channel’s text is hard to read on its own wash', () => {
       // #888888 is 3.54:1 on white, so the badge shape passes; on its own 13% wash it does not.
       expect(
         themeContrastIssues({ '--sidebar': '#ffffff', '--sidebar-primary': '#888888' }),
       ).toEqual([
-        expect.stringMatching(
-          /^The selected channel’s colour is hard to read on its own highlight \(3\.\d\d:1; it needs 4\.5:1\)$/,
-        ),
+        'selected channel text (--sidebar-primary on its own wash over --sidebar) is 3.10:1; ' +
+          'it needs 4.5:1',
       ]);
     });
 
@@ -125,10 +123,8 @@ describe('theme contrast', () => {
         '--sidebar': '#ffffff',
         '--sidebar-primary': '#cccccc',
       });
-      expect(issues).toContainEqual(
-        expect.stringMatching(
-          /^The sidebar’s badge colour is hard to see on the sidebar \(1\.\d\d:1; it needs 3:1\)$/,
-        ),
+      expect(issues).toContain(
+        'badge colour on the sidebar (--sidebar-primary on --sidebar) is 1.61:1; it needs 3:1',
       );
     });
 
@@ -140,10 +136,14 @@ describe('theme contrast', () => {
         '--sidebar-accent-foreground': '#eeeeee',
       });
       expect(issues).toContainEqual(
-        expect.stringMatching(/^Text on the sidebar’s badges is hard to read \(/),
+        expect.stringMatching(
+          /^text on sidebar badges \(--sidebar-primary-foreground on --sidebar-primary\) is 1\.\d\d:1; it needs 4\.5:1$/,
+        ),
       );
       expect(issues).toContainEqual(
-        expect.stringMatching(/^Text on the sidebar’s highlight is hard to read \(/),
+        expect.stringMatching(
+          /^text on the sidebar highlight \(--sidebar-accent-foreground on --sidebar-accent\) is 1\.\d\d:1; it needs 4\.5:1$/,
+        ),
       );
     });
 
@@ -159,14 +159,15 @@ describe('theme contrast', () => {
         '--primary': '#cccccc',
         '--primary-foreground': '#ffffff',
       });
+      // Each names the sidebar's token, which an admin may set to fix the sidebar alone.
       expect(issues).toContainEqual(
-        expect.stringMatching(/^The sidebar’s badge colour is hard to see on the sidebar \(/),
+        expect.stringMatching(/^badge colour on the sidebar \(--sidebar-primary on --sidebar\)/),
       );
       expect(issues).toContainEqual(
-        expect.stringMatching(/^The selected channel’s colour is hard to read on its own/),
+        expect.stringMatching(/^selected channel text \(--sidebar-primary on its own wash/),
       );
       expect(issues).toContainEqual(
-        expect.stringMatching(/^Text on the sidebar’s badges is hard to read \(/),
+        expect.stringMatching(/^text on sidebar badges \(--sidebar-primary-foreground on/),
       );
     });
 

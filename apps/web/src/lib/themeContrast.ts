@@ -4,10 +4,18 @@ interface ContrastPair {
   foreground: string;
   background: string;
   minimum: number;
+  /**
+   * What the pair is, said in the issue as "<label> is 2.10:1; it needs 4.5:1". The editor
+   * labels its fields by token name, so a pair that is not plain page text names the tokens
+   * an admin would change.
+   */
   label: string;
-  /** Said as a sentence, with the ratio after it; a pair without one is said by its label. */
-  message?: string;
 }
+
+/** WCAG AA for text, which every text pair and derived text below is held to. */
+const TEXT_MINIMUM = 4.5;
+/** WCAG 1.4.11 for what is not text but has to be seen against what it sits on. */
+const SHAPE_MINIMUM = 3;
 
 /**
  * The pairs a theme must keep readable, in shadcn's names — the ones themes are written
@@ -18,66 +26,63 @@ const PAIRS: ContrastPair[] = [
   {
     foreground: '--foreground',
     background: '--background',
-    minimum: 4.5,
+    minimum: TEXT_MINIMUM,
     label: 'primary text on page',
   },
   {
     foreground: '--muted-foreground',
     background: '--background',
-    minimum: 4.5,
+    minimum: TEXT_MINIMUM,
     label: 'secondary text on page',
   },
   {
     foreground: '--card-foreground',
     background: '--card',
-    minimum: 4.5,
+    minimum: TEXT_MINIMUM,
     label: 'primary text on surfaces',
   },
   {
     foreground: '--sidebar-foreground',
     background: '--sidebar',
-    minimum: 4.5,
+    minimum: TEXT_MINIMUM,
     label: 'primary text in the sidebar',
   },
   {
     foreground: '--primary-foreground',
     background: '--primary',
-    minimum: 4.5,
+    minimum: TEXT_MINIMUM,
     label: 'text on primary actions',
   },
   {
     foreground: '--destructive',
     background: '--background',
-    minimum: 4.5,
+    minimum: TEXT_MINIMUM,
     label: 'danger text on page',
   },
   {
     foreground: '--sidebar-accent-foreground',
     background: '--sidebar-accent',
-    minimum: 4.5,
-    label: 'text on the sidebar highlight',
-    message: 'Text on the sidebar’s highlight is hard to read',
+    minimum: TEXT_MINIMUM,
+    label: 'text on the sidebar highlight (--sidebar-accent-foreground on --sidebar-accent)',
   },
   {
     foreground: '--sidebar-primary-foreground',
     background: '--sidebar-primary',
-    minimum: 4.5,
-    label: 'text on the sidebar badge',
-    message: 'Text on the sidebar’s badges is hard to read',
+    minimum: TEXT_MINIMUM,
+    label: 'text on sidebar badges (--sidebar-primary-foreground on --sidebar-primary)',
   },
 ];
 
 /**
- * What is not text but has to be seen against what it sits on: WCAG 1.4.11's 3:1. The
- * unread badge is drawn in `--sidebar-primary` on the sidebar.
+ * What is not text but has to be seen against what it sits on. The unread badge is drawn
+ * in `--sidebar-primary` on the sidebar.
  */
 const SHAPE_PAIRS: ContrastPair[] = [
   {
     foreground: '--sidebar-primary',
     background: '--sidebar',
-    minimum: 3,
-    label: 'badges on the sidebar',
-    message: 'The sidebar’s badge colour is hard to see on the sidebar',
+    minimum: SHAPE_MINIMUM,
+    label: 'badge colour on the sidebar (--sidebar-primary on --sidebar)',
   },
 ];
 
@@ -90,6 +95,18 @@ const SHAPE_PAIRS: ContrastPair[] = [
  */
 const GROUND_MUTED_SHARE = 0.6;
 const GROUND_SELECTED_SHARE = 0.13;
+
+/** The derived checks, said like the pairs: each names the two tokens it is mixed from. */
+const DERIVED = {
+  secondary: {
+    minimum: TEXT_MINIMUM,
+    label: 'secondary text in the sidebar (mixed from --sidebar-foreground and --sidebar)',
+  },
+  selected: {
+    minimum: TEXT_MINIMUM,
+    label: 'selected channel text (--sidebar-primary on its own wash over --sidebar)',
+  },
+} satisfies Record<string, Pick<ContrastPair, 'minimum' | 'label'>>;
 
 /**
  * The two names theme.css defaults to another's (`--sidebar-primary: var(--primary)`): a
@@ -145,9 +162,9 @@ export function contrastRatio(foreground: string, background: string): number {
   return rgbContrast(foregroundRgb, backgroundRgb);
 }
 
-function issue(pair: ContrastPair, ratio: number): string {
+function issue(pair: Pick<ContrastPair, 'minimum' | 'label'>, ratio: number): string {
   const measured = `${ratio.toFixed(2)}:1; it needs ${pair.minimum}:1`;
-  return pair.message ? `${pair.message} (${measured})` : `${pair.label} is ${measured}`;
+  return `${pair.label} is ${measured}`;
 }
 
 export function themeContrastIssues(tokens: Record<string, string>): string[] {
@@ -163,20 +180,12 @@ export function themeContrastIssues(tokens: Record<string, string>): string[] {
   const sidebarText = parseColor(tokens['--sidebar-foreground'] ?? '');
   if (sidebar && sidebarText) {
     const ratio = rgbContrast(mix(sidebarText, sidebar, GROUND_MUTED_SHARE), sidebar);
-    if (ratio < 4.5) {
-      issues.push(
-        `Secondary text in the sidebar is hard to read on the sidebar (${ratio.toFixed(2)}:1; it needs 4.5:1)`,
-      );
-    }
+    if (ratio < DERIVED.secondary.minimum) issues.push(issue(DERIVED.secondary, ratio));
   }
   const brand = parseColor(valueOf(tokens, '--sidebar-primary') ?? '');
   if (sidebar && brand) {
     const ratio = rgbContrast(brand, mix(brand, sidebar, GROUND_SELECTED_SHARE));
-    if (ratio < 4.5) {
-      issues.push(
-        `The selected channel’s colour is hard to read on its own highlight (${ratio.toFixed(2)}:1; it needs 4.5:1)`,
-      );
-    }
+    if (ratio < DERIVED.selected.minimum) issues.push(issue(DERIVED.selected, ratio));
   }
   return issues;
 }
