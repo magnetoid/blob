@@ -61,7 +61,7 @@ const RANK: Record<Access, number> = { admin: 0, owner: 1, instance: 2 };
 const BADGE = 'static h-[18px] translate-y-0 rounded-full border px-2 text-[11px] font-semibold';
 const BADGE_KIND = {
   restricted: 'border-sidebar-border text-(--ground-muted)',
-  new: 'border-ring bg-sidebar-accent text-sidebar-accent-foreground',
+  new: 'border-ring bg-sidebar-accent text-sidebar-primary',
 };
 
 /**
@@ -69,7 +69,7 @@ const BADGE_KIND = {
  * edge, so it does not rest on a tint that a custom theme may have made faint.
  */
 const CURRENT_BAR =
-  'data-active:before:absolute data-active:before:inset-y-[7px] data-active:before:left-0 data-active:before:w-[3px] data-active:before:rounded-full data-active:before:bg-primary';
+  'data-active:before:absolute data-active:before:inset-y-[7px] data-active:before:left-0 data-active:before:w-[3px] data-active:before:rounded-full data-active:before:bg-sidebar-primary';
 
 export function ConsoleNav({
   id,

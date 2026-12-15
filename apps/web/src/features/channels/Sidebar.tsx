@@ -76,7 +76,7 @@ const NO_SECTIONS: SidebarSection[] = [];
 
 /**
  * A row on the ground: the washes for hover and press, mixed from the sidebar's own foreground
- * (`--ground-*`), and `--sidebar-accent` for the row you are on.
+ * (`--ground-*`), and `--ground-selected` and the sidebar's brand for the row you are on.
  * Unread is weight, as in Slack. On the rail a row is a 44px square, its icon centred by
  * the button's own alignment.
  */
@@ -84,8 +84,8 @@ const ROW = cn(
   'text-sidebar-foreground transition-[width,height,padding,background-color,color,translate,scale] duration-(--dur-fast)',
   'hover:translate-x-(--motion-slide) hover:bg-(--ground-hover) hover:text-sidebar-foreground',
   'active:scale-(--motion-press) active:bg-(--ground-press) active:text-sidebar-foreground',
-  'data-active:bg-sidebar-accent data-active:font-semibold data-active:text-sidebar-accent-foreground',
-  'data-active:hover:bg-sidebar-accent data-active:hover:text-sidebar-accent-foreground',
+  'data-active:bg-(--ground-selected) data-active:font-semibold data-active:text-sidebar-primary',
+  'data-active:hover:bg-(--ground-selected) data-active:hover:text-sidebar-primary',
   'data-[unread=true]:font-semibold',
   'group-data-[collapsible=icon]:mx-auto group-data-[collapsible=icon]:size-11! group-data-[collapsible=icon]:justify-center',
 );
@@ -788,7 +788,7 @@ function ChannelRow({
           <span
             aria-hidden="true"
             data-mark={isDm ? 'dm' : channel.kind === 'private' ? 'private' : 'public'}
-            className="inline-grid w-4 flex-none place-items-center font-medium text-(--ground-muted) group-data-active/menu-button:text-sidebar-accent-foreground"
+            className="inline-grid w-4 flex-none place-items-center font-medium text-(--ground-muted) group-data-active/menu-button:text-sidebar-primary"
           >
             {isDm ? '•' : channel.kind === 'private' ? <LockIcon size="sm" /> : '#'}
           </span>

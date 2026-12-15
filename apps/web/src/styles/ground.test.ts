@@ -39,10 +39,19 @@ describe('styles/tokens.css — the ground', () => {
     expect(declaration('--ground-muted')).toContain('var(--sidebar-foreground)');
     expect(declaration('--ground-muted')).toContain('var(--sidebar)');
     expect(declaration('--ground-muted')).toContain(`${Math.round(GROUND_MUTED_SHARE * 100)}%`);
-    expect(tokensCss).not.toMatch(/--ground-selected/);
+    // The selected row's wash is the sidebar's brand over the ground, as it was the page's
+    // brand before.
+    const selected = declaration('--ground-selected');
+    expect(selected).toContain('var(--sidebar-primary)');
+    expect(selected).toContain('13%');
+    expect(selected).not.toContain('--blob-accent');
+    expect(selected).not.toMatch(/var\(--primary\)/);
+    expect(selected).not.toContain('--text');
   });
 
   it.each<Mode>(['light', 'dark'])('keeps secondary text on the ground at 4.5:1 in %s', (mode) => {
+    // The test mixes in sRGB while the CSS mixes in oklab; the share's margin over 4.5:1
+    // (4.6 across every preset) covers the difference.
     const text = mix(
       colour('--sidebar-foreground', mode),
       colour('--sidebar', mode),
@@ -73,7 +82,7 @@ describe('the ground\'s components', () => {
     '%s draws nothing with a page colour',
     (file) => {
       expect(read(file)).not.toMatch(
-        /text-muted-foreground|--blob-accent|--ground-selected|text-primary\b/,
+        /text-muted-foreground|--blob-accent|text-primary\b|bg-primary\b/,
       );
     },
   );

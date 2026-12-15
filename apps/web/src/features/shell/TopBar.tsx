@@ -120,7 +120,7 @@ export function TopBar({ onFeedback, view, minimal = false, brand = true, onSear
           <nav aria-label="Views" className="flex items-center gap-0.5 md:ml-2">
             <Button
               variant="ghost"
-              className="aria-pressed:bg-sidebar-accent aria-pressed:text-sidebar-accent-foreground max-md:w-8 max-md:px-0"
+              className="aria-pressed:bg-sidebar-accent aria-pressed:text-sidebar-primary max-md:w-8 max-md:px-0"
               aria-pressed={view === 'messages' || view === 'channel'}
               onClick={() => navigate(pathForView('messages'))}
               title="Messages"
@@ -130,7 +130,7 @@ export function TopBar({ onFeedback, view, minimal = false, brand = true, onSear
             </Button>
             <Button
               variant="ghost"
-              className="aria-pressed:bg-sidebar-accent aria-pressed:text-sidebar-accent-foreground max-md:w-8 max-md:px-0"
+              className="aria-pressed:bg-sidebar-accent aria-pressed:text-sidebar-primary max-md:w-8 max-md:px-0"
               aria-pressed={view === 'search'}
               onClick={search}
               title="Search"
