@@ -60,8 +60,8 @@ const RANK: Record<Access, number> = { admin: 0, owner: 1, instance: 2 };
  */
 const BADGE = 'static h-[18px] translate-y-0 rounded-full border px-2 text-[11px] font-semibold';
 const BADGE_KIND = {
-  restricted: 'border-sidebar-border text-muted-foreground',
-  new: 'border-ring bg-sidebar-accent text-primary',
+  restricted: 'border-sidebar-border text-(--ground-muted)',
+  new: 'border-ring bg-sidebar-accent text-sidebar-accent-foreground',
 };
 
 /**
@@ -152,7 +152,7 @@ export function ConsoleNav({
         <Button
           variant="ghost"
           size="sm"
-          className="-ml-1 self-start text-muted-foreground"
+          className="-ml-1 self-start text-(--ground-muted)"
           onClick={() => navigate('/')}
         >
           <ChevronLeftIcon size="sm" />
@@ -160,7 +160,7 @@ export function ConsoleNav({
         </Button>
         <div className="px-1">
           <p className="font-heading text-base font-semibold tracking-tight">{title}</p>
-          <p className="mt-0.5 text-xs text-muted-foreground">
+          <p className="mt-0.5 text-xs text-(--ground-muted)">
             {subtitle ??
               (viewer.role === 'owner'
                 ? 'You own this workspace.'
@@ -170,7 +170,7 @@ export function ConsoleNav({
         <div className="relative">
           <SearchIcon
             size="sm"
-            className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-muted-foreground"
+            className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-(--ground-muted)"
           />
           <SidebarInput
             value={filter}
@@ -190,7 +190,7 @@ export function ConsoleNav({
             {group.label && (
               // The label is the heading's content; `render` only names the element.
               // eslint-disable-next-line jsx-a11y/heading-has-content
-              <SidebarGroupLabel render={<h2 />} className="text-muted-foreground">
+              <SidebarGroupLabel render={<h2 />} className="text-(--ground-muted)">
                 {group.label}
               </SidebarGroupLabel>
             )}
@@ -199,7 +199,7 @@ export function ConsoleNav({
         ))}
 
         {visible.length === 0 && (
-          <p className="px-4 py-2 text-sm text-muted-foreground">Nothing matched.</p>
+          <p className="px-4 py-2 text-sm text-(--ground-muted)">Nothing matched.</p>
         )}
       </SidebarContent>
     </nav>

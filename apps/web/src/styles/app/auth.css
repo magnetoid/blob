@@ -8,7 +8,7 @@
   place-items: center;
   min-height: 100%;
   padding: 24px;
-  background: var(--bg-sidebar);
+  background: var(--bg);
 }
 
 @media (min-width: 900px) {

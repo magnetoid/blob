@@ -216,6 +216,8 @@
   --ground-hover: color-mix(in oklab, var(--sidebar-foreground) 6%, transparent);
   --ground-press: color-mix(in oklab, var(--sidebar-foreground) 10%, transparent);
   --ground-muted: color-mix(in oklab, var(--sidebar-foreground) 72%, var(--sidebar));
+  /* Text on the ground for legacy CSS, which may not read shadcn variables itself. */
+  --text-on-ground: var(--sidebar-foreground);
   --elev-frame:
     0 0 0 1px var(--hairline), 0 1px 2px rgb(var(--shadow-ink) / 4%),
     0 8px 24px -14px rgb(var(--shadow-ink) / 14%);

@@ -28,6 +28,7 @@
   padding: 10px 10px var(--space-3);
   border-top: 1px solid var(--hairline);
   background: var(--bg-sidebar);
+  color: var(--text-on-ground);
   animation: call-bar-in var(--dur-open) var(--blob-ease-out) both;
 }
 

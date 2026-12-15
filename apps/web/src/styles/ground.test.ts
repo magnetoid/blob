@@ -63,3 +63,26 @@ describe('styles/tokens.css — the ground', () => {
     }
   });
 });
+
+const SRC = join(STYLES, '..');
+const read = (file: string) => readFileSync(join(SRC, file), 'utf8');
+const matches = (source: string, pattern: RegExp) => source.match(pattern) ?? [];
+
+describe('the ground\'s components', () => {
+  it.each(['features/channels/Sidebar.tsx', 'features/console/ConsoleNav.tsx'])(
+    '%s draws nothing with a page colour',
+    (file) => {
+      expect(read(file)).not.toMatch(
+        /text-muted-foreground|--blob-accent|--ground-selected|text-primary\b/,
+      );
+    },
+  );
+
+  it('the top bar borrows a page colour only inside its search field', () => {
+    // The one allowance: the search field is a `bg-card` surface standing on the ground,
+    // so its text keeps page colours.
+    expect(
+      matches(read('features/shell/TopBar.tsx'), /text-muted-foreground|--blob-accent|text-primary\b/g),
+    ).toHaveLength(1);
+  });
+});
