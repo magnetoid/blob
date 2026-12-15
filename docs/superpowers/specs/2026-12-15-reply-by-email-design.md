@@ -1,6 +1,6 @@
 # Reply by email — design
 
-2026-12-15. Status: awaiting the owner's approval. Nothing is built.
+2026-12-15. Status: approved by the owner, 2026-12-15.
 
 ## Intent
 
@@ -242,14 +242,15 @@ who can read the mailbox can already reset the Blob password through it, so the 
 grants less than the address already does: one conversation, seven days, posting only,
 and every access rule re-checked on arrival.
 
-**Open, the owner's to decide — accounts with two-step sign-in.** The argument above
-fails for somebody who turned on two-step (ADR 0032): for them a password reset does not
-sign in, so their mailbox alone opens nothing today, and reply by email would let whoever
-reads that mailbox post as them. The same is true of single-sign-on accounts (ADR 0033).
-Options: (a) replies work for everyone and ADR 0044 says so; (b) an account with
-two-step on gets today's non-replyable email; (c) a personal preference. Recommended:
-(b), for two-step only — it is a protection the person asked for, and it costs one
-column in the query that groups the emails. This document is updated with the answer.
+**Decided by the owner, 2026-12-15 — accounts with two-step sign-in get no reply
+token.** The argument above fails for somebody who turned on two-step (ADR 0032): for
+them a password reset does not sign in, so their mailbox alone opens nothing, and reply
+by email would let whoever reads that mailbox post as them. Their away email stays
+today's digest, with no token, no marker and no Reply-To; and a reply whose token names
+an account that has turned two-step on since is refused ("Reply by email is off for
+accounts with two-step sign-in."). Single-sign-on accounts (ADR 0033) are in the same
+position and are **not** excluded: SSO is the server's choice, not a protection the
+person asked for. ADR 0044 records both halves.
 
 The remaining case is a forwarded notification whose recipient forges the owner's From.
 Not closed in this version. The fix is to require the receiving server's
