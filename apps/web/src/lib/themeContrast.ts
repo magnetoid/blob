@@ -1,4 +1,4 @@
-import { contrastRatio as rgbContrast, parseColor, type Rgb } from './color.ts';
+import { composite, contrastRatio as rgbContrast, parseColor, type Rgb } from './color.ts';
 
 interface ContrastPair {
   foreground: string;
@@ -90,8 +90,9 @@ const SHAPE_PAIRS: ContrastPair[] = [
  * What the ground draws that no pair names, from `apps/web/src/styles/tokens.css`:
  * `--ground-muted` is `--sidebar-foreground` at this share over `--sidebar`, and
  * `--ground-selected` is `--sidebar-primary` at this share over `--sidebar`, read in
- * `--sidebar-primary`. Both are mixed in sRGB, as `mix` is (`--ground-muted` says
- * `in srgb`, and the wash is composited over the sidebar), so the check is exact.
+ * `--sidebar-primary`. The first is `color-mix(in srgb, …)`, which is `mix`; the second is
+ * a wash composited over the sidebar, which is `wash`. Both carry alpha, which a theme's
+ * values may have.
  */
 const GROUND_MUTED_SHARE = 0.6;
 const GROUND_SELECTED_SHARE = 0.13;
@@ -141,14 +142,25 @@ export function themePalette(
   return palette;
 }
 
-/** `front` at `share` over `back`, as `color-mix(in srgb, front share, back)` draws it. */
+/**
+ * `color-mix(in srgb, front share, back)`: each side counts by its alpha as well as its
+ * share (CSS Color 4 mixes premultiplied), and the result keeps the alpha they leave.
+ */
 function mix(front: Rgb, back: Rgb, share: number): Rgb {
+  const alpha = front.alpha * share + back.alpha * (1 - share);
+  const channel = (top: number, bottom: number) =>
+    alpha === 0 ? 0 : (top * front.alpha * share + bottom * back.alpha * (1 - share)) / alpha;
   return {
-    red: front.red * share + back.red * (1 - share),
-    green: front.green * share + back.green * (1 - share),
-    blue: front.blue * share + back.blue * (1 - share),
-    alpha: 1,
+    red: channel(front.red, back.red),
+    green: channel(front.green, back.green),
+    blue: channel(front.blue, back.blue),
+    alpha,
   };
+}
+
+/** `color` at `share` over `transparent`, laid on `ground`: a wash, as the page draws it. */
+function wash(color: Rgb, ground: Rgb, share: number): Rgb {
+  return composite({ ...color, alpha: color.alpha * share }, ground);
 }
 
 /**
@@ -184,7 +196,7 @@ export function themeContrastIssues(tokens: Record<string, string>): string[] {
   }
   const brand = parseColor(valueOf(tokens, '--sidebar-primary') ?? '');
   if (sidebar && brand) {
-    const ratio = rgbContrast(brand, mix(brand, sidebar, GROUND_SELECTED_SHARE));
+    const ratio = rgbContrast(brand, wash(brand, sidebar, GROUND_SELECTED_SHARE));
     if (ratio < DERIVED.selected.minimum) issues.push(issue(DERIVED.selected, ratio));
   }
   return issues;

@@ -118,6 +118,32 @@ describe('theme contrast', () => {
       ]);
     });
 
+    it('mixes a translucent sidebar text as the browser does, by its alpha', () => {
+      // 80% black reads 12.6:1 as primary text. At 60% over white, color-mix() weighs each
+      // side by its alpha, so what is drawn is #858585; read as opaque it would be #666666
+      // at 5.74:1, and pass.
+      expect(
+        themeContrastIssues({
+          '--sidebar': '#ffffff',
+          '--sidebar-foreground': 'rgb(0 0 0 / 80%)',
+        }),
+      ).toEqual([
+        'secondary text in the sidebar (mixed from --sidebar-foreground and --sidebar) is ' +
+          '3.71:1; it needs 4.5:1',
+      ]);
+    });
+
+    it('draws a translucent brand’s wash at its own alpha', () => {
+      // The wash is 13% of a colour already at 55%. Its text reads 4.57:1 on what is drawn,
+      // and 4.40:1 on the darker wash an opaque brand would leave.
+      expect(
+        themeContrastIssues({
+          '--sidebar': '#ffffff',
+          '--sidebar-primary': 'rgb(0 0 0 / 55%)',
+        }),
+      ).toEqual([]);
+    });
+
     it('says when the badge colour is hard to see on the sidebar', () => {
       const issues = themeContrastIssues({
         '--sidebar': '#ffffff',
