@@ -88,19 +88,23 @@ surface) — draws with the sidebar's own tokens, used the way shadcn means them
 | text | `--sidebar-foreground` |
 | secondary text | `--sidebar-foreground` mixed toward `--sidebar`, kept at 4.5:1 on it |
 | hover and press washes | mixed from `--sidebar-foreground` |
-| the selected row | `--sidebar-accent` fill, `--sidebar-accent-foreground` text — one rule for the channel list, the consoles' nav and the top bar, and no flag to tell themes apart |
+| the selected channel | a 13% wash of `--sidebar-primary` with `--sidebar-primary` text — today's look, read from the sidebar |
+| a pressed top-bar button, the console nav's current page | `--sidebar-accent` fill as now, `--sidebar-primary` where they borrowed `--primary` |
 | brand on the ground: mention badge, workspace tile, pressed top-bar icon | `--sidebar-primary` / `--sidebar-primary-foreground` |
 | unread dot, presence dots | their own tokens, as now |
 
-*My call, not the owner's:* this follows shadcn's convention rather than inventing a
-second one, and it means the selected row of an existing preset moves from a 13% brand
-tint to that preset's `--sidebar-accent`. The builder compares all twelve presets before
-and after, in both the chat and a console, and brings any that visibly changes to the
-owner rather than shipping it. One known case is handled here: b0's dark
-`--sidebar-primary` is blue where `--primary` is near-white, which would turn Midnight's
-badge blue; `styles/theme.css` sets dark `--sidebar-primary` and its foreground to the
-dark `--primary` pair, recorded in `theme.test.ts` as a third documented departure from
-b0. A preset's stored values are not edited.
+*Amended 2026-12-15, while building.* The first draft drew the selected row with
+`--sidebar-accent` and its foreground, shadcn's convention. A computed comparison of the
+twelve presets showed every one of them visibly changing — brand-coloured text gone
+from the selected channel, and in Paper the fill all but gone — which this release
+promised not to do. The selected channel therefore keeps its wash and its coloured
+text, taken from `--sidebar-primary`, which every preset already sets to its brand
+colour. One case is handled in `styles/theme.css`: b0's dark `--sidebar-primary` is blue
+where `--primary` is near-white, which would turn Midnight's selected channel and badge
+blue; dark `--sidebar-primary` and its foreground are set to the dark `--primary` pair,
+recorded in `theme.test.ts` as a third documented departure from b0. A preset's stored
+values are not edited. The cost: a template cannot give the selected channel a solid
+fill of its own, as Slack does; Blob classic's is a bright wash with bright text.
 
 How the scope is written is the builder's, within the rules in CLAUDE.md: no shadcn
 variable read from `styles/app/`, no new name that collides, nothing keyed on `.dark`.
@@ -109,9 +113,9 @@ variable read from `styles/app/`, no new name that collides, nothing keyed on `.
 `--sidebar` and `--destructive` on `--sidebar` leave once nothing on the ground draws
 with them (anything red still drawn there is found and given a ground colour, or the
 pair stays); the derived secondary text on `--sidebar`,
-`--sidebar-primary-foreground` on `--sidebar-primary`, and `--sidebar-primary` against
-both `--sidebar` and `--sidebar-accent` at 3:1 (a badge is a shape, its label is the
-4.5:1 pair) come in.
+`--sidebar-primary-foreground` on `--sidebar-primary`, `--sidebar-primary` as text on
+its own 13% wash over `--sidebar`, and `--sidebar-primary` against `--sidebar` at 3:1 (a
+badge is a shape, its label is the 4.5:1 pair) come in.
 
 ### 2. Two templates
 
@@ -122,8 +126,8 @@ to be tuned against the tests:
 |---|---|---|
 | `--sidebar` | `#14342A` | `#0F241C` |
 | `--sidebar-foreground` | `#E4EEE8` | `#E4EEE8` |
-| `--sidebar-accent` / its foreground (the selected channel) | `#2F7D5B` / `#FFFFFF` | `#2F7D5B` / `#FFFFFF` |
-| `--sidebar-primary` / its foreground (badges) | `#E4EEE8` / `#14342A` | `#E4EEE8` / `#0F241C` |
+| `--sidebar-primary` / its foreground (the selected channel's wash and text; badges) | `#D8F25A` / `#14342A` | `#D8F25A` / `#0F241C` |
+| `--sidebar-accent` / its foreground (a pressed top-bar button) | `#1F4234` / `#FFFFFF` | `#1B3A2E` / `#FFFFFF` |
 | `--sidebar-border` | `#2B4C40` | `#234034` |
 | `--primary` / its foreground | `#1F6B4C` / `#FFFFFF` | `#3DBA7E` / `#0A1F16` |
 | `--ring`, `--sidebar-ring` | the theme's `--primary` | the same |
@@ -185,8 +189,8 @@ or from Edit. It is a dialog, loaded lazily like every other overlay:
   | Field | Sets |
   |---|---|
   | Sidebar | `--sidebar`; `--sidebar-border` derived from it |
-  | Sidebar text | `--sidebar-foreground`; `--sidebar-primary` and its foreground derived (badges) |
-  | Selected channel | `--sidebar-accent`; its foreground is black or white, whichever reads |
+  | Sidebar text | `--sidebar-foreground`; `--sidebar-accent` and its foreground derived |
+  | Selected channel | `--sidebar-primary` (its wash, its text, and badges); its foreground is black or white, whichever reads |
   | Buttons and links | `--primary`, `--ring`, `--sidebar-ring`; foreground black or white |
   | Page | `--background`, `--card`, `--popover`; `--muted`, `--secondary`, `--accent`, `--border`, `--input` derived |
   | Text | `--foreground` and the three surface foregrounds; `--muted-foreground` derived at 4.5:1 |
