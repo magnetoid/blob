@@ -61,7 +61,7 @@ const RANK: Record<Access, number> = { admin: 0, owner: 1, instance: 2 };
 const BADGE = 'static h-[18px] translate-y-0 rounded-full border px-2 text-[11px] font-semibold';
 const BADGE_KIND = {
   restricted: 'border-sidebar-border text-(--ground-muted)',
-  new: 'border-ring bg-sidebar-accent text-sidebar-primary',
+  new: 'border-sidebar-ring bg-sidebar-accent text-sidebar-primary',
 };
 
 /**
