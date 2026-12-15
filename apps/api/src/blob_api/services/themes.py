@@ -25,11 +25,12 @@ from ..schemas.base import CamelModel
 #: rejected rather than ignored, so a typo surfaces at save time instead of silently doing
 #: nothing.
 #:
-#: The names are shadcn's (`apps/web/src/styles/theme.css`) plus Blob's own presence and
-#: unread colours, which shadcn has no word for. The groups are written out rather than cut
-#: from one long tuple by index: a new name goes into the group it belongs to, and nothing
-#: after it moves. `--radius` and every other structural variable of shadcn's stays out —
-#: only colour is themeable.
+#: The names are shadcn's (`apps/web/src/styles/theme.css`) plus Blob's own, which shadcn has
+#: no word for: presence, unread, and the sidebar's secondary text, which the client mixes
+#: from `--sidebar-foreground` where a theme leaves it out. The groups are written out
+#: rather than cut from one long tuple by index: a new name goes into the group it belongs
+#: to, and nothing after it moves. `--radius` and every other structural variable of
+#: shadcn's stays out — only colour is themeable.
 TOKEN_GROUPS: dict[str, tuple[str, ...]] = {
     "Surfaces": (
         "--background",
@@ -48,6 +49,7 @@ TOKEN_GROUPS: dict[str, tuple[str, ...]] = {
         "--secondary-foreground",
         "--accent-foreground",
         "--sidebar-foreground",
+        "--sidebar-muted-foreground",
     ),
     "Brand": (
         "--primary",
@@ -148,7 +150,8 @@ def validate_tokens(tokens: dict[str, Any]) -> dict[str, str]:
 #:
 #: `ensure_presets` never rewrites a row a workspace already has, so editing a value here
 #: reaches workspaces founded afterwards and nobody else. Changing one for everyone takes a
-#: migration (0078 is the model: it carries its own frozen copy of these).
+#: migration (0080 is the model for one colour; 0078 replaced them all, and carries its own
+#: frozen copy of these).
 PRESETS: list[dict[str, Any]] = [
     {
         "slug": "paper",
@@ -179,6 +182,7 @@ PRESETS: list[dict[str, Any]] = [
             "--muted-foreground": "#333333",
             "--accent-foreground": "#000000",
             "--sidebar-foreground": "#000000",
+            "--sidebar-muted-foreground": "#333333",
             "--primary": "#0b4f2f",
             "--sidebar-primary": "#0b4f2f",
             "--sidebar-accent": "#dceee5",

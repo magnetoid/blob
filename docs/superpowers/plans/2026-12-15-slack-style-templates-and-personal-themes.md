@@ -13,7 +13,7 @@
 ## Global Constraints
 
 - Three parts, three pull requests, merged in order; **a merge to `main` deploys to both live sites**, so nobody merges without the owner's word. Branch from `main` for each part.
-- Defaults stay `paper` and `midnight`. No existing preset's stored values change. The 36 themeable names do not change.
+- Defaults stay `paper` and `midnight`. No existing preset's stored values change. The 36 themeable names do not change. (One exception, the owner's, 2026-12-15: `--sidebar-muted-foreground` is the 37th, and High contrast sets it — migration 0080. A template or a personal theme leaves it unset unless its mix fails 4.5:1.)
 - All SQL is `text()` with bound parameters, in `services/`; routers hold none. No `session.add(`, no `select(`, no `OFFSET`.
 - Error codes are a contract: FastAPI's 422 stays remapped to 400 `invalid_input`; new refusals use `bad_request(..., "invalid_token")`, `conflict(...)`, `not_found(...)` from `lib/errors.py`.
 - CSS: no rule under `styles/app/` reads a shadcn variable; no new token name that Tailwind or shadcn owns; nothing keyed on `.dark`; themed values are literal colours only.

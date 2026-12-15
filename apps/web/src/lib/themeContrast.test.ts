@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { toHex } from './color.ts';
 import { contrastRatio, themeContrastIssues, themePalette } from './themeContrast.ts';
 
 describe('theme contrast', () => {
@@ -103,8 +104,19 @@ describe('theme contrast', () => {
       expect(
         themeContrastIssues({ '--sidebar': '#ffffff', '--sidebar-foreground': '#767676' }),
       ).toEqual([
-        'secondary text in the sidebar (mixed from --sidebar-foreground and --sidebar) is ' +
+        'secondary text in the sidebar (--sidebar-muted-foreground on --sidebar) is ' +
           '2.25:1; it needs 4.5:1',
+      ]);
+    });
+
+    it('judges secondary text by the theme’s own colour where it sets one', () => {
+      const pale = { '--sidebar': '#ffffff', '--sidebar-foreground': '#767676' };
+      expect(themeContrastIssues({ ...pale, '--sidebar-muted-foreground': '#333333' })).toEqual([]);
+      expect(
+        themeContrastIssues({ ...ground, '--sidebar-muted-foreground': '#aaaaaa' }),
+      ).toEqual([
+        'secondary text in the sidebar (--sidebar-muted-foreground on --sidebar) is ' +
+          '2.32:1; it needs 4.5:1',
       ]);
     });
 
@@ -128,7 +140,7 @@ describe('theme contrast', () => {
           '--sidebar-foreground': 'rgb(0 0 0 / 80%)',
         }),
       ).toEqual([
-        'secondary text in the sidebar (mixed from --sidebar-foreground and --sidebar) is ' +
+        'secondary text in the sidebar (--sidebar-muted-foreground on --sidebar) is ' +
           '3.71:1; it needs 4.5:1',
       ]);
     });
@@ -232,6 +244,21 @@ describe('the palette the theme editor checks', () => {
     expect(themePalette(base, { '--primary-foreground': '#ffffff' })).toMatchObject({
       '--sidebar-primary-foreground': '#ffffff',
     });
+  });
+
+  it('mixes the sidebar’s secondary text from the edited sidebar, as the page does', () => {
+    // The page's value is a `color-mix()`, which `toHex` cannot read, so the base the editor
+    // hands over holds its "#000000" fallback: that must never be shown or judged.
+    const sidebar = {
+      '--sidebar': '#ffffff',
+      '--sidebar-foreground': '#000000',
+      '--sidebar-muted-foreground': '#000000',
+    };
+    const drawn = (tokens: Record<string, string>) =>
+      toHex(themePalette(sidebar, tokens)['--sidebar-muted-foreground']!);
+    expect(drawn({})).toBe('#666666');
+    expect(drawn({ '--sidebar': '#000000', '--sidebar-foreground': '#ffffff' })).toBe('#999999');
+    expect(drawn({ '--sidebar-muted-foreground': '#333333' })).toBe('#333333');
   });
 
   it('keeps the sidebar’s brand where the theme sets it', () => {

@@ -34,7 +34,9 @@ Slack, and a way for a person who is not an admin to make a theme of their own.
 - Density, type size, avatar shape, the composer's shape, reactions, the unread line. They
   belong to the conversation, which phases 5b and 5c of the shadcn move rebuild; the
   Slack-style changes there are a follow-up folded into those phases.
-- Changing the default look, any existing preset's values, or the 36 themeable names.
+- Changing the default look, any existing preset's values, or the 36 themeable names. (The
+  owner made one exception on 2026-12-15: a 37th name, `--sidebar-muted-foreground`, which
+  High contrast sets so that its sidebar text stays dark. Migration 0080.)
 - Sharing a personal theme with somebody else, importing Slack's theme strings, per-channel
   or per-workspace-switcher themes.
 - Theming anything but colour.

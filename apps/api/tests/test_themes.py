@@ -100,9 +100,10 @@ READABLE_PAIRS = [
 ]
 
 #: What the ground draws that no pair above names, from `apps/web/src/styles/tokens.css`:
-#: `--ground-muted` is `--sidebar-foreground` at this share over `--sidebar`, and
+#: `--sidebar-muted-foreground`, the ground's secondary text, is `--sidebar-foreground` at
+#: this share over `--sidebar` unless a theme sets it (`_palette` mixes it), and
 #: `--ground-selected` is `--sidebar-primary` at this share over `--sidebar`, read in
-#: `--sidebar-primary`. Both are mixed in sRGB, as `_mix` is (`--ground-muted` says `in srgb`,
+#: `--sidebar-primary`. Both are mixed in sRGB, as `_mix` is (the first says `in srgb`,
 #: and the wash is composited over the sidebar), so the check is exact.
 GROUND_MUTED_SHARE = 0.60
 GROUND_SELECTED_SHARE = 0.13
@@ -148,6 +149,10 @@ def _palette(preset: dict) -> dict[str, str]:
     palette = {**(B0_LIGHT_HEX if preset["mode"] == "light" else B0_DARK_HEX), **preset["tokens"]}
     for name, followed in FOLLOWS.items():
         palette.setdefault(name, palette[followed])
+    palette.setdefault(
+        "--sidebar-muted-foreground",
+        _mix(palette["--sidebar-foreground"], palette["--sidebar"], GROUND_MUTED_SHARE),
+    )
     return palette
 
 
@@ -386,13 +391,18 @@ async def test_saving_a_theme_is_audited(team: dict) -> None:
     assert events and events[0]["metadata"]["name"] == "Audited"
 
 
+def test_high_contrast_keeps_its_sidebar_text_dark() -> None:
+    """The palette picked for legibility does not take the lighter mix (5.53:1 on it)."""
+    palette = _palette(next(preset for preset in PRESETS if preset["slug"] == "high-contrast"))
+    assert _contrast(palette["--sidebar-muted-foreground"], palette["--sidebar"]) > 11
+
+
 @pytest.mark.parametrize("preset", PRESETS, ids=lambda preset: preset["slug"])
 def test_every_preset_reads_on_its_ground(preset: dict) -> None:
     palette = _palette(preset)
     slug = preset["slug"]
     sidebar = palette["--sidebar"]
-    muted = _mix(palette["--sidebar-foreground"], sidebar, GROUND_MUTED_SHARE)
-    ratio = _contrast(muted, sidebar)
+    ratio = _contrast(palette["--sidebar-muted-foreground"], sidebar)
     assert ratio >= 4.5, f"{slug}: secondary text on the sidebar is {ratio:.2f}:1, under 4.5:1"
     brand = palette["--sidebar-primary"]
     wash = _mix(brand, sidebar, GROUND_SELECTED_SHARE)

@@ -508,8 +508,8 @@ Worth knowing before changing the equivalent code:
   `GREATEST(uuid, uuid)` *does* work — it needs only the btree comparison — which is why
   `mark_read`'s ratchet has always been fine. Hit while writing mark-all-read.
 - **Themeable token names are the keys of stored themes.** `TOKEN_GROUPS` in
-  `services/themes.py` lists the 36 names (shadcn's colour names plus presence and unread)
-  group by group, so a new name goes into its group and nothing moves. A rename or removal
+  `services/themes.py` lists the 37 names (shadcn's colour names plus presence, unread
+  and the sidebar's secondary text) group by group, so a new name goes into its group and nothing moves. A rename or removal
   strands every stored theme that sets it, and `ensure_presets` never refreshes a preset
   row: rekey in a data migration (0078 is the model — it renamed custom themes key by key
   and replaced the presets by slug with a frozen copy). `--accent` is a name in both the

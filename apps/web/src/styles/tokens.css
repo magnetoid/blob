@@ -18,12 +18,13 @@
  * eleven magic z-indexes, so there was nowhere to change any of them once.
  *
  * What a workspace theme may set is a contract with the server, and it is no longer this
- * file's names: the themeable names are shadcn's colour names plus Blob's presence and
- * unread colours, allowlisted by string in `services/themes.py` and grouped for the theme
- * editor by name in its `TOKEN_GROUPS`, not by position. A stored theme is keyed by them,
- * so renaming one there needs a migration (0078 renamed every stored theme's tokens from
- * the legacy names). The legacy tokens here are bridges onto those names and are not
- * themeable themselves. Everything below the colours is structure rather than palette, is
+ * file's names: the themeable names are shadcn's colour names plus Blob's own — presence,
+ * unread and the sidebar's secondary text (`--sidebar-muted-foreground`), which are declared
+ * here — allowlisted by string in `services/themes.py` and grouped for the theme editor by
+ * name in its `TOKEN_GROUPS`, not by position. A stored theme is keyed by them, so renaming
+ * one there needs a migration (0078 renamed every stored theme's tokens from the legacy
+ * names). The legacy tokens here are bridges onto those names and are not themeable
+ * themselves. Everything below the colours is structure rather than palette, is
  * deliberately not themeable, and is free to change.
  *
  * Theme handling has three states: an explicit choice stamps data-theme on <html>, while
@@ -213,14 +214,21 @@
      so one rule serves both themes and every custom palette, and the selected row is the
      sidebar's brand at 13%, as the page's brand was. Mixed with `transparent`, those three
      only set an alpha, and the browser composites them over the ground in sRGB.
-     Secondary text is opaque, 60% foreground over the ground, so the space it is mixed in
-     decides its colour: sRGB, which is what every check of it computes (theme.test.ts,
-     ground.test.ts, lib/themeContrast.ts, test_themes.py), so the checks are exact for
-     it. It is 4.9:1 or better on the sidebar in every preset. */
+     Secondary text, unless a theme sets it, is opaque, 60% foreground over the ground, so
+     the space it is mixed in decides its colour: sRGB, which is what every check of it
+     computes (theme.test.ts, ground.test.ts, lib/themeContrast.ts, test_themes.py), so the
+     checks are exact for it. It is 4.9:1 or better on the sidebar in every preset. */
   --ground-hover: color-mix(in oklab, var(--sidebar-foreground) 6%, transparent);
   --ground-press: color-mix(in oklab, var(--sidebar-foreground) 10%, transparent);
   --ground-selected: color-mix(in oklab, var(--sidebar-primary) 13%, transparent);
-  --ground-muted: color-mix(in srgb, var(--sidebar-foreground) 60%, var(--sidebar));
+  --ground-muted: var(--sidebar-muted-foreground);
+  /* Themeable, and Blob's own: shadcn has no secondary text for its sidebar. A theme that
+     sets it is inline style on <html>, and wins; High contrast does, to keep it dark. */
+  --sidebar-muted-foreground: color-mix(
+    in srgb,
+    var(--sidebar-foreground) 60%,
+    var(--sidebar)
+  );
   /* The ground's colours for legacy CSS, which may not read shadcn variables itself:
      text, secondary text, the brand (a live dot, a speaking ring) and a dividing line. */
   --text-on-ground: var(--sidebar-foreground);

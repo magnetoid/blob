@@ -60,6 +60,12 @@ const PAIRS: ContrastPair[] = [
     label: 'danger text on page',
   },
   {
+    foreground: '--sidebar-muted-foreground',
+    background: '--sidebar',
+    minimum: TEXT_MINIMUM,
+    label: 'secondary text in the sidebar (--sidebar-muted-foreground on --sidebar)',
+  },
+  {
     foreground: '--sidebar-accent-foreground',
     background: '--sidebar-accent',
     minimum: TEXT_MINIMUM,
@@ -87,22 +93,18 @@ const SHAPE_PAIRS: ContrastPair[] = [
 ];
 
 /**
- * What the ground draws that no pair names, from `apps/web/src/styles/tokens.css`:
- * `--ground-muted` is `--sidebar-foreground` at this share over `--sidebar`, and
- * `--ground-selected` is `--sidebar-primary` at this share over `--sidebar`, read in
- * `--sidebar-primary`. The first is `color-mix(in srgb, …)`, which is `mix`; the second is
- * a wash composited over the sidebar, which is `wash`. Both carry alpha, which a theme's
- * values may have.
+ * What the ground derives, from `apps/web/src/styles/tokens.css`:
+ * `--sidebar-muted-foreground`, unless a theme sets it, is `--sidebar-foreground` at this
+ * share over `--sidebar`, and `--ground-selected` is `--sidebar-primary` at this share over
+ * `--sidebar`, read in `--sidebar-primary`. The first is `color-mix(in srgb, …)`, which is
+ * `mix`; the second is a wash composited over the sidebar, which is `wash`. Both carry
+ * alpha, which a theme's values may have.
  */
 const GROUND_MUTED_SHARE = 0.6;
 const GROUND_SELECTED_SHARE = 0.13;
 
-/** The derived checks, said like the pairs: each names the two tokens it is mixed from. */
+/** The check on a mix no name stands for, said like the pairs: by the tokens it is mixed from. */
 const DERIVED = {
-  secondary: {
-    minimum: TEXT_MINIMUM,
-    label: 'secondary text in the sidebar (mixed from --sidebar-foreground and --sidebar)',
-  },
   selected: {
     minimum: TEXT_MINIMUM,
     label: 'selected channel text (--sidebar-primary on its own wash over --sidebar)',
@@ -118,8 +120,9 @@ const FOLLOWS: Record<string, string> = {
   '--sidebar-primary-foreground': '--primary-foreground',
 };
 
-/** What a palette draws `name` in: its own value, else, for a follower, its leader's. */
+/** What a palette draws `name` in: its own value, else what the stylesheet derives for it. */
 function valueOf(tokens: Record<string, string>, name: string): string | undefined {
+  if (name === '--sidebar-muted-foreground') return tokens[name] || mixedSecondary(tokens);
   const leader = FOLLOWS[name];
   return tokens[name] || (leader && tokens[leader]) || undefined;
 }
@@ -128,7 +131,8 @@ function valueOf(tokens: Record<string, string>, name: string): string | undefin
  * The palette a theme draws with, as the editor builds it: the theme's own values over
  * `base`, the built-in ones read off the page. A follower the theme leaves unset takes the
  * theme's value of its leader when the theme sets that, since the base's copy was read
- * while it followed the base's.
+ * while it followed the base's. The sidebar's secondary text is mixed afresh for the same
+ * reason, and because the page's value is a `color-mix()` the base cannot hold.
  */
 export function themePalette(
   base: Record<string, string>,
@@ -139,7 +143,21 @@ export function themePalette(
     const followed = tokens[leader];
     if (!tokens[name] && followed) palette[name] = followed;
   }
+  if (!tokens['--sidebar-muted-foreground']) {
+    const mixed = mixedSecondary(palette);
+    if (mixed) palette['--sidebar-muted-foreground'] = mixed;
+    else delete palette['--sidebar-muted-foreground'];
+  }
   return palette;
+}
+
+/** The sidebar's secondary text where a theme leaves it out, as tokens.css mixes it. */
+function mixedSecondary(tokens: Record<string, string>): string | undefined {
+  const text = parseColor(tokens['--sidebar-foreground'] ?? '');
+  const sidebar = parseColor(tokens['--sidebar'] ?? '');
+  if (!text || !sidebar) return undefined;
+  const { red, green, blue, alpha } = mix(text, sidebar, GROUND_MUTED_SHARE);
+  return `rgb(${[red, green, blue].map((channel) => channel.toFixed(3)).join(' ')} / ${alpha.toFixed(4)})`;
 }
 
 /**
@@ -189,11 +207,6 @@ export function themeContrastIssues(tokens: Record<string, string>): string[] {
   });
 
   const sidebar = parseColor(tokens['--sidebar'] ?? '');
-  const sidebarText = parseColor(tokens['--sidebar-foreground'] ?? '');
-  if (sidebar && sidebarText) {
-    const ratio = rgbContrast(mix(sidebarText, sidebar, GROUND_MUTED_SHARE), sidebar);
-    if (ratio < DERIVED.secondary.minimum) issues.push(issue(DERIVED.secondary, ratio));
-  }
   const brand = parseColor(valueOf(tokens, '--sidebar-primary') ?? '');
   if (sidebar && brand) {
     const ratio = rgbContrast(brand, wash(brand, sidebar, GROUND_SELECTED_SHARE));

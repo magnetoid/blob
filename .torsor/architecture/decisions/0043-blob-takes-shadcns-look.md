@@ -767,3 +767,12 @@ the contrast checks are exact; the pairs a theme must pass changed with it
 (`tests/test_themes.py`, `lib/themeContrast.ts`). A ghost button on the ground still
 hovers with the page's wash, which the next release clears before a template may give the
 sidebar a colour unlike its page.
+
+The owner then asked for High contrast's sidebar text to stay dark: the mix is `#616161`
+there (5.53:1) where it had been `#333333` (11.29:1), in the palette people pick for
+legibility. So the mix is now only the default of a themeable name of Blob's own,
+`--sidebar-muted-foreground` — the 37th, in the Text group — and High contrast sets it to
+`#333333`. Migration `0080` gives that one colour to every stored High contrast; it leaves
+a workspace's own themes alone, a copy of High contrast among them. Its `downgrade` takes
+the name out of every theme, because the release before refuses to save one that has it.
+The other eleven presets leave it unset and draw what the paragraph above says.

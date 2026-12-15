@@ -530,14 +530,15 @@ keep its brand there.
 Eight rules the file will not tell you on its own:
 
 * **The themeable colour names are a contract with the server.** They are shadcn's colour
-  names (`--background`, `--primary`, `--muted-foreground` …) plus Blob's presence and
-  unread extras — 36, allowlisted by string in `services/themes.py` and grouped for the
-  theme editor by name in its `TOKEN_GROUPS`, not by position, so adding one moves nothing.
+  names (`--background`, `--primary`, `--muted-foreground` …) plus Blob's extras,
+  presence, unread and the sidebar's secondary text — 37, allowlisted by string in
+  `services/themes.py` and grouped for the theme editor by name in its `TOKEN_GROUPS`, not
+  by position, so adding one moves nothing.
   A stored theme is keyed by them, so renaming or dropping one needs a data migration
   (0078 rekeyed every stored theme and replaced the twelve presets, which a migration
-  holds a frozen copy of — change a preset in a new one, not in 0078; its `downgrade` puts
-  the old names back best-effort, and rolling back an image past it means `alembic
-  downgrade 0077` from the new one first, ADR 0043). A themed *value* is
+  holds a frozen copy of — change a preset in a new one, as 0080 does, not in 0078; its
+  `downgrade` puts the old names back best-effort, and rolling back an image past it means
+  `alembic downgrade 0077` from the new one first, ADR 0043). A themed *value* is
   hex, `rgb()` or `oklch()`, literal numbers and ASCII only: the grammar refuses
   `color-mix()`, `var()` and `calc()`, though app.css may use them. Only colour is
   themeable; `--radius` and everything else in theme.css and tokens.css is structure and
@@ -562,9 +563,10 @@ Eight rules the file will not tell you on its own:
   the ground draws with the sidebar's own colours and never the page's
   (`styles/ground.test.ts` scans the files that draw there): hover and press are
   `--sidebar-foreground` at 6% and 10% (`--ground-hover|press`), secondary text is
-  `--ground-muted`, the row you are on is `--ground-selected` — `--sidebar-primary` at
-  13% — with `--sidebar-primary` text, and badges are `--sidebar-primary` with its
-  foreground. Legacy CSS on the ground reads the `--*-on-ground` bridges. A ghost button
+  `--ground-muted` (`--sidebar-muted-foreground`, which a theme may set and is otherwise
+  mixed from `--sidebar-foreground` at 60%), the row you are on is `--ground-selected` —
+  `--sidebar-primary` at 13% — with `--sidebar-primary` text, and badges are
+  `--sidebar-primary` with its foreground. Legacy CSS on the ground reads the `--*-on-ground` bridges. A ghost button
   on the ground still hovers with the page's wash — a known gap.
 * **Dialogs, menus and popovers are Base UI's, and never on the first load.** They come
   from one lazy chunk: `components/overlays/index.ts` is its barrel, `lib/overlays.ts` the

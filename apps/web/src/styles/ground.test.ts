@@ -34,12 +34,16 @@ describe('styles/tokens.css — the ground', () => {
     expect(declaration('--ground-press')).toContain('var(--sidebar-foreground)');
     expect(declaration('--ground-hover')).toContain('6%');
     expect(declaration('--ground-press')).toContain('10%');
-    expect(declaration('--ground-muted')).toContain('var(--sidebar-foreground)');
-    expect(declaration('--ground-muted')).toContain('var(--sidebar)');
-    expect(declaration('--ground-muted')).toContain(`${Math.round(GROUND_MUTED_SHARE * 100)}%`);
+    // Secondary text has a themeable name of its own, so a theme may set it; left alone it
+    // is mixed from the sidebar's text.
+    expect(declaration('--ground-muted')).toBe('var(--sidebar-muted-foreground)');
+    const muted = declaration('--sidebar-muted-foreground');
+    expect(muted).toContain('var(--sidebar-foreground)');
+    expect(muted).toContain('var(--sidebar)');
+    expect(muted).toContain(`${Math.round(GROUND_MUTED_SHARE * 100)}%`);
     // An opaque mix's colour depends on the space it is mixed in, and every check of
     // secondary text on the ground computes in sRGB.
-    expect(declaration('--ground-muted')).toContain('in srgb');
+    expect(muted).toContain('in srgb');
     // The selected row's wash is the sidebar's brand over the ground, as it was the page's
     // brand before.
     const selected = declaration('--ground-selected');
@@ -61,7 +65,8 @@ describe('styles/tokens.css — the ground', () => {
   });
 
   it.each<Mode>(['light', 'dark'])('keeps secondary text on the ground at 4.5:1 in %s', (mode) => {
-    // `--ground-muted` mixes in sRGB, as `mix` does, so this is the colour the browser draws.
+    // `--sidebar-muted-foreground` mixes in sRGB, as `mix` does, so this is the colour the
+    // browser draws.
     const text = mix(
       colour('--sidebar-foreground', mode),
       colour('--sidebar', mode),
