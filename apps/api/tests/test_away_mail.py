@@ -26,7 +26,7 @@ from blob_api.lib.mail_reply_text import MARKER
 from blob_api.lib.redis import redis
 from blob_api.services import away_mail, mail_replies
 
-from .helpers import Client, invite_and_sign_up, send_message, sign_up
+from .helpers import Client, invite_and_sign_up, send_message, sign_up, turn_on_two_step
 
 LATER = timedelta(minutes=16)
 
@@ -414,13 +414,7 @@ class TestAnswerable:
     async def test_two_step_account_gets_digest_without_token(
         self, people: dict[str, Any], replies_on: None
     ) -> None:
-        async with SessionFactory() as session, session.begin():
-            await session.execute(
-                text(
-                    "INSERT INTO passkey_owners (email, user_handle, two_step)"
-                    " VALUES ('ana.away@example.com', '\\x01', true)"
-                )
-            )
+        await turn_on_two_step("ana.away@example.com")
         await say(people["bo"], await dm_with(people), "are you around?")
         await say(people["bo"], people["general"], "@Ana Away the numbers?")
         assert await tick() == 1

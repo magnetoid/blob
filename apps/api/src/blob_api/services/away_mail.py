@@ -108,7 +108,12 @@ async def due(session: AsyncSession, now: datetime) -> list[Person]:
                 """
                 SELECT u.id, u.email, u.display_name, u.timezone, u.prefs,
                        w.name AS workspace_name,
-                       coalesce(po.two_step, false) AS two_step
+                       -- `passkeys.two_step_required`'s rule: on, and a passkey left
+                       -- to meet it. The two must agree, or a reply refused on arrival
+                       -- would have been invited by the email.
+                       (coalesce(po.two_step, false)
+                        AND EXISTS (SELECT 1 FROM passkeys p WHERE p.email = u.email))
+                         AS two_step
                   FROM (SELECT user_id, min(queued_at) AS oldest
                           FROM notification_mail GROUP BY user_id) q
                   JOIN users u ON u.id = q.user_id

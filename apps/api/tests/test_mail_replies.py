@@ -21,7 +21,7 @@ from blob_api.lib import mail
 from blob_api.lib.mail_reply_text import MARKER
 from blob_api.services import mail_replies
 
-from .helpers import Client, invite_and_sign_up, send_message, sign_up
+from .helpers import Client, invite_and_sign_up, send_message, sign_up, turn_on_two_step
 from .test_agui import _resolve_the_example_host  # noqa: F401 — autouse in its own module
 from .test_feedback import needs_storage
 from .test_guests import invite_guest, make_channel
@@ -226,13 +226,7 @@ class TestRefusals:
         assert "more than a week old" in room["sent"][0]["body"]
 
     async def test_two_step_account_is_refused(self, room: dict[str, Any]) -> None:
-        async with SessionFactory() as session, session.begin():
-            await session.execute(
-                text(
-                    "INSERT INTO passkey_owners (email, user_handle, two_step)"
-                    " VALUES ('ana.away@example.com', '\\x01', true)"
-                )
-            )
+        await turn_on_two_step("ana.away@example.com")
         assert await mail_replies.receive(reply(room["ana"].user_id, room["dm"])) == "refused"
         assert await bodies(room["dm"]) == []
         assert "two-step" in room["sent"][0]["body"]
