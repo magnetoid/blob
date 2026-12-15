@@ -50,6 +50,16 @@ describe('styles/tokens.css — the ground', () => {
     expect(selected).not.toContain('--text');
   });
 
+  it('gives legacy CSS the ground’s colours through bridges of its own', () => {
+    // `styles/app/` may not read shadcn's names (tokenNames.test.ts), so a legacy rule on
+    // the ground — the call bar — reads these instead of `--text`, `--text-4`,
+    // `--blob-accent` and `--hairline`, which are the page's.
+    expect(declaration('--text-on-ground')).toBe('var(--sidebar-foreground)');
+    expect(declaration('--muted-on-ground')).toBe('var(--ground-muted)');
+    expect(declaration('--brand-on-ground')).toBe('var(--sidebar-primary)');
+    expect(declaration('--hairline-on-ground')).toBe('var(--sidebar-border)');
+  });
+
   it.each<Mode>(['light', 'dark'])('keeps secondary text on the ground at 4.5:1 in %s', (mode) => {
     // `--ground-muted` mixes in sRGB, as `mix` does, so this is the colour the browser draws.
     const text = mix(
@@ -183,4 +193,28 @@ describe("the ground's components", () => {
       }
     },
   );
+});
+
+/** The legacy bridges onto the page's colours, which a rule drawn on the ground must not read. */
+const PAGE_BRIDGES =
+  /var\((--(?:text(?:-[2-5]|-body|-label|-faint)?|blob-accent(?:-[\w-]+)?|hairline(?:-soft|-strong|-popover)?|surface[\w-]*|bg))\)/g;
+
+describe('the call bar', () => {
+  it('reads the ground’s colours everywhere but its controls, a surface of their own', () => {
+    // The bar sits on `--bg-sidebar` at the foot of the channel list (or under the top bar
+    // on a phone), so its title, count, live dot, speaking ring and border read the
+    // `--*-on-ground` bridges. `.call-ctl` buttons carry their own `--surface-hover`.
+    const css = read('styles/app/calls.css').replace(/\/\*[\s\S]*?\*\//g, '');
+    const found: string[] = [];
+    let rules = 0;
+    for (const [, selector, body] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+      if (!/\.call-(?:bar|people|person)/.test(selector!) || /\.call-ctl/.test(selector!)) continue;
+      rules += 1;
+      for (const [, name] of body!.matchAll(PAGE_BRIDGES)) {
+        found.push(`${selector!.trim()} reads ${name}`);
+      }
+    }
+    expect(rules).toBeGreaterThan(5);
+    expect(found).toEqual([]);
+  });
 });

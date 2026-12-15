@@ -26,7 +26,7 @@
   flex-direction: column;
   gap: var(--space-2);
   padding: 10px 10px var(--space-3);
-  border-top: 1px solid var(--hairline);
+  border-top: 1px solid var(--hairline-on-ground);
   background: var(--bg-sidebar);
   color: var(--text-on-ground);
   animation: call-bar-in var(--dur-open) var(--blob-ease-out) both;
@@ -46,7 +46,7 @@
   min-width: 0;
   border: 0;
   background: none;
-  color: var(--text);
+  color: inherit;
   font-size: var(--blob-text-sm);
   font-weight: 600;
   text-align: left;
@@ -70,13 +70,13 @@ button.call-bar-where {
   width: 8px;
   height: 8px;
   border-radius: var(--radius-full);
-  background: var(--blob-accent);
+  background: var(--brand-on-ground);
   animation: agent-live-pulse 1.6s var(--ease-standard) infinite;
 }
 
 .call-bar[data-phase='connecting'] .call-bar-live,
 .call-bar[data-phase='reconnecting'] .call-bar-live {
-  background: var(--text-4);
+  background: var(--muted-on-ground);
 }
 
 .call-people {
@@ -107,7 +107,7 @@ button.call-bar-where {
   position: absolute;
   inset: -3px;
   border-radius: inherit;
-  box-shadow: 0 0 0 2px var(--blob-accent);
+  box-shadow: 0 0 0 2px var(--brand-on-ground);
   opacity: 0;
   transition: opacity var(--dur-fast) var(--ease-color);
 }
@@ -118,7 +118,7 @@ button.call-bar-where {
 
 .call-people-count {
   margin-left: var(--space-1);
-  color: var(--text-4);
+  color: var(--muted-on-ground);
   font-size: var(--blob-text-xs);
   font-variant-numeric: tabular-nums;
   animation: count-tick var(--dur-fast) var(--blob-ease-out) both;
@@ -318,7 +318,7 @@ button.call-bar-where {
     flex-direction: row;
     align-items: center;
     border-top: 0;
-    border-bottom: 1px solid var(--hairline);
+    border-bottom: 1px solid var(--hairline-on-ground);
   }
 
   .call-people {
