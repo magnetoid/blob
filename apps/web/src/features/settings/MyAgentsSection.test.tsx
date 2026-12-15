@@ -7,6 +7,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { api, type AgentMemory, type MyAgent } from '../../lib/api.ts';
+import * as navigation from '../../lib/navigation.ts';
 import { useStore } from '../../lib/store.ts';
 import { MyAgentsSection } from './MyAgentsSection.tsx';
 
@@ -174,7 +175,7 @@ describe('connecting an agent', () => {
     render(<MyAgentsSection onError={vi.fn()} isOwner={false} />);
 
     const name = await screen.findByRole('textbox', { name: 'Agent name' });
-    const get = screen.getByRole<HTMLButtonElement>('button', { name: 'Get a token' });
+    const get = screen.getByRole<HTMLButtonElement>('button', { name: 'Get the command' });
     fireEvent.change(name, { target: { value: 'Re' } });
     expect(get.disabled).toBe(true);
 
@@ -184,9 +185,74 @@ describe('connecting an agent', () => {
     await waitFor(() => expect(attach).toHaveBeenCalledWith('Rex'));
 
     // The setup is the old stylesheet's markup, so it sits in an island of its own.
-    const command = await screen.findByText(/export BLOB_BOT_TOKEN=tok-1/);
+    const command = await screen.findByText(/^curl .*BLOB_BOT_TOKEN=tok-1/);
     expect(command.closest('[data-legacy]')).not.toBeNull();
     expect((name as HTMLInputElement).value).toBe('');
+  });
+
+  it('says when the agent has connected, and opens a conversation with it', async () => {
+    const rex = { ...AGENT, id: 'p2', name: 'Rex', botUserId: 'b2', online: false };
+    const mine = vi.spyOn(api.agents, 'mine');
+    mine.mockResolvedValue({ agents: [AGENT, rex] });
+    vi.spyOn(api.agents, 'attach').mockResolvedValue({
+      agent: rex,
+      botToken: 'tok-1',
+      signingSecret: 'sig-1',
+    } as never);
+    const open = vi.spyOn(navigation, 'showDirectMessage').mockResolvedValue();
+    render(<MyAgentsSection onError={vi.fn()} isOwner={false} />);
+    await agentRows();
+
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      fireEvent.change(screen.getByRole('textbox', { name: 'Agent name' }), {
+        target: { value: 'Rex' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Get the command' }));
+
+      expect((await screen.findByText(/Waiting for Rex/)).getAttribute('role')).toBe('status');
+      // Another agent of yours being connected is not this one being connected.
+      await vi.advanceTimersByTimeAsync(3500);
+      expect(screen.getByText(/Waiting for Rex/)).toBeTruthy();
+
+      mine.mockResolvedValue({ agents: [AGENT, { ...rex, online: true }] });
+      await vi.advanceTimersByTimeAsync(3500);
+      const message = await screen.findByRole('button', { name: 'Message Rex' });
+
+      // It stops asking once there is nothing left to wait for.
+      const asked = mine.mock.calls.length;
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(mine.mock.calls.length).toBe(asked);
+
+      fireEvent.click(message);
+      expect(open).toHaveBeenCalledWith('b2');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('takes the command away with the agent it was for', async () => {
+    const mine = vi.spyOn(api.agents, 'mine').mockResolvedValue({ agents: [AGENT] });
+    vi.spyOn(api.agents, 'attach').mockResolvedValue({
+      agent: AGENT,
+      botToken: 'tok-1',
+      signingSecret: 'sig-1',
+    } as never);
+    vi.spyOn(api.agents, 'detach').mockImplementation(async () => {
+      mine.mockResolvedValue({ agents: [] });
+      return { ok: true } as never;
+    });
+    render(<MyAgentsSection onError={vi.fn()} isOwner={false} />);
+    fireEvent.change(await screen.findByRole('textbox', { name: 'Agent name' }), {
+      target: { value: 'Pip' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Get the command' }));
+    await screen.findByText(/^curl .*BLOB_BOT_TOKEN=tok-1/);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Pip' }));
+
+    await waitFor(() => expect(screen.queryByText(/^curl /)).toBeNull());
   });
 });
 

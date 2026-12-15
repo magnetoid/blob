@@ -36,7 +36,14 @@ from blob_api.jobs import agui as agui_job
 from blob_api.main import app
 from blob_api.plugins import gateway
 
-from .helpers import Client, invite_and_sign_up, send_message, sign_up
+from .helpers import (
+    Client,
+    allow_policy,
+    invite_and_sign_up,
+    send_message,
+    sign_up,
+    workspace_id_of,
+)
 
 AGENT = {
     "slug": "desktop",
@@ -106,8 +113,8 @@ def _flatten(error: BaseException) -> list[BaseException]:
     return [error]
 
 
-async def refused_with(token: str) -> int:
-    """Connect as an agent that should be turned away, and report the close code.
+async def refusal(token: str) -> WebSocketDisconnect:
+    """Connect as an agent that should be turned away, and report how it was.
 
     The disconnect surfaces while the `async with` unwinds, and anyio wraps it in a task
     group — twice over, since the transport nests one inside another — so this flattens
@@ -124,8 +131,12 @@ async def refused_with(token: str) -> int:
         disconnects = [e for e in _flatten(error) if isinstance(e, WebSocketDisconnect)]
         if not disconnects:
             raise
-        return int(disconnects[0].code)
+        return disconnects[0]
     raise AssertionError("the socket was not refused")
+
+
+async def refused_with(token: str) -> int:
+    return int((await refusal(token)).code)
 
 
 async def receive_until(ws: Any, kind: str, timeout: float = 5.0) -> dict:
@@ -213,6 +224,18 @@ class TestAuth:
         # Which of "unknown", "revoked" and "disabled" it was is not the caller's
         # business, exactly as on the HTTP path — so it is the same close code.
         assert await refused_with(body["botToken"]) == 1008
+
+    async def test_a_workspace_that_allows_none_of_these_says_it_is_the_policy(
+        self, team: dict
+    ) -> None:
+        # The token is good, so telling its owner to fetch a new one sends them in circles.
+        body = await install(team["owner"])
+        await allow_policy(await workspace_id_of(team["owner"]), may_connect_socket_agents=False)
+
+        turned_away = await refusal(body["botToken"])
+
+        assert turned_away.code == 1008
+        assert "app policy" in (turned_away.reason or "")
 
 
 # ─── announcing itself, which is the import ───────────────────────────────────

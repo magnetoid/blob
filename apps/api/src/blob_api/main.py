@@ -64,6 +64,9 @@ PUBLIC_ROUTES: set[tuple[str, str]] = {
     ("DELETE", "/api/mcp"),
     # A Prometheus scrape: it presents `METRICS_TOKEN` and the route checks it itself.
     ("GET", "/metrics"),
+    # The script a copied command fetches to connect somebody's agent: a terminal holds no
+    # session, and it carries no credential. Exact, because the routes beside it mint them.
+    ("GET", "/api/agents/connect"),
     # LiveKit's webhooks: signed with our LiveKit key and verified by the route itself.
     ("POST", "/api/calls/livekit"),
     # Stopping away emails from the link in one (ADR 0036): the token in the URL is the

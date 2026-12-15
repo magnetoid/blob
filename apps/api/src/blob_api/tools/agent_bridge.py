@@ -16,13 +16,17 @@ implementation of a protocol that already works.
 It follows that this works for any AG-UI server, not only Janus. Point `AGENT_AGUI_URL` at
 whatever speaks the protocol locally.
 
-Run it beside the agent:
+Blob hands out one line that fetches this file, gives it what it needs and runs it
+(`tools/connect_script.py`). By hand, beside the agent:
 
-    export BLOB_URL=https://chat.imbamarketing.com
-    export BLOB_BOT_TOKEN=blob-bot-...        # from Blob, when you add the app
-    export AGENT_AGUI_URL=http://127.0.0.1:8642/v1/agui
+    export BLOB_URL=https://chat.example.com
+    export BLOB_BOT_TOKEN=blob-bot-...        # from Blob, when you add the agent
     export BLOB_SIGNING_SECRET=...            # the same secret the agent verifies with
-    python -m blob_api.tools.agent_bridge
+    export AGENT_AGUI_URL=http://127.0.0.1:8642/v1/agui    # the default
+    python agent_bridge.py
+
+It runs on somebody else's machine, on whatever Python that has: nothing here may need more
+than Python 3.9, which is what a Mac comes with, or more than `httpx` and `websockets`.
 
 The token is the app's **bot token**, minted by Blob when the app is registered. It is
 deliberately not a shared server-wide secret: it identifies one app, carries that app's
@@ -40,12 +44,15 @@ import json
 import logging
 import os
 import random
+import ssl
 import sys
 import time
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Iterator
+from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit, urlunsplit
 
+import certifi  # httpx brings it
 import httpx
 import websockets
 
@@ -75,6 +82,32 @@ MAX_CONCURRENT_RUNS = 3
 RECONNECT_MIN_SEC = 1.0
 RECONNECT_MAX_SEC = 60.0
 
+#: Where Janus serves AG-UI, and so the first place to look for an agent on this machine.
+DEFAULT_AGUI_URL = "http://127.0.0.1:8642/v1/agui"
+
+#: Blob accepts the socket before it looks at the token, so a refusal is this close code and
+#: not an HTTP status.
+CLOSE_UNAUTHORIZED = 1008
+
+#: How often a bridge nobody is watching asks again once it has been refused. An admin may
+#: switch the agent back on, so it does ask; a removed agent never comes back, so it does
+#: not ask often.
+REFUSED_RETRY_SEC = 5 * 60.0
+
+#: Said when Blob gives no reason, which is when the token is what it refused.
+REFUSED = (
+    "it was removed, switched off, or given a new token. If Blob still lists it, an admin "
+    "can switch it back on; if not, add it again and run the command you get there."
+)
+
+#: How often to look again for an agent that is not ready, and how long one knock may take.
+AGENT_CHECK_SEC = 3.0
+AGENT_KNOCK_TIMEOUT_SEC = 10.0
+
+#: Where an agent that was connected before keeps the secret it checks runs with. Both ends
+#: are on this machine, so using the one it has beats asking its owner to change it.
+LOCAL_SECRET_FILES = ("~/.janus/.env",)
+
 
 class Config:
     """Everything from the environment, checked once so a typo fails at startup."""
@@ -82,7 +115,9 @@ class Config:
     def __init__(self) -> None:
         self.blob_url = _require("BLOB_URL").rstrip("/")
         self.token = _require("BLOB_BOT_TOKEN")
-        self.agui_url = _require("AGENT_AGUI_URL")
+        self.agui_url = os.getenv("AGENT_AGUI_URL", "").strip() or DEFAULT_AGUI_URL
+        if not self.agui_url.startswith(("http://", "https://")):
+            raise SystemExit(f"AGENT_AGUI_URL is not a web address: {self.agui_url}")
         # Optional: an agent that verifies no signature simply ignores the headers. Blob
         # always sends them, so the default is to send them here too.
         self.signing_secret = os.getenv("BLOB_SIGNING_SECRET", "")
@@ -112,6 +147,37 @@ def _require(name: str) -> str:
     return value
 
 
+def _interactive() -> bool:
+    """Whether a person is reading this, or a log file is."""
+    return sys.stderr.isatty()
+
+
+def _tls() -> ssl.SSLContext:
+    """The machine's own certificates and `certifi`'s.
+
+    The Python from python.org has none until its second installer is run, and the socket
+    then failed on every server's certificate. The machine's own stay in, because a Blob on
+    a private network is often signed by a company's authority that `certifi` never heard of.
+    """
+    context = ssl.create_default_context()
+    context.load_verify_locations(certifi.where())
+    return context
+
+
+def _local_secrets() -> Iterator[tuple[str, str]]:
+    """Each signing secret an agent on this machine already has, and the file it is in."""
+    for name in LOCAL_SECRET_FILES:
+        try:
+            lines = Path(name).expanduser().read_text(encoding="utf-8").splitlines()
+        except (OSError, ValueError):
+            continue
+        for line in lines:
+            key, _, value = line.strip().partition("=")
+            secret = value.split(" #")[0].strip().strip("'\"")
+            if key.split()[-1:] == ["BLOB_SIGNING_SECRET"] and secret:
+                yield secret, name
+
+
 def _trace_of(frame: dict[str, Any]) -> dict[str, str]:
     """The trace context a run frame carries when Blob traces: the W3C headers, as given."""
     return {
@@ -129,6 +195,17 @@ def _sign(secret: str, timestamp: int, body: bytes) -> str:
     """
     base = f"v0:{timestamp}:".encode() + body
     return "v0=" + hmac.new(secret.encode(), base, hashlib.sha256).hexdigest()
+
+
+def _signed(secret: str, body: bytes) -> dict[str, str]:
+    """The headers that sign `body` now — none without a secret."""
+    if not secret:
+        return {}
+    timestamp = int(time.time())
+    return {
+        "x-blob-request-timestamp": str(timestamp),
+        "x-blob-signature": _sign(secret, timestamp, body),
+    }
 
 
 async def _sse_events(response: httpx.Response) -> AsyncIterator[dict[str, Any]]:
@@ -179,6 +256,88 @@ class Bridge:
         self.config = config
         self._limit = asyncio.Semaphore(MAX_CONCURRENT_RUNS)
         self._runs: set[asyncio.Task[None]] = set()
+        #: Whether the connection now ending got as far as being let in.
+        self._was_ready = False
+        #: Whether something answered the last knock, whatever it said.
+        self._agent_answers = False
+
+    async def wait_for_agent(self) -> None:
+        """Hold off until the agent on this machine can answer, saying what is missing.
+
+        Connected first, Blob would show the agent as online and every question to it would
+        fail in the channel. Here the person who can put it right is looking at the screen,
+        and once they have, this carries on by itself.
+
+        With nobody looking, it waits only for an agent that is not running. One that
+        answers and says no is reported and connected anyway: a service that has worked for
+        months may have an agent that refuses an empty body and takes a real run.
+        """
+        told = None
+        while True:
+            problem = await self._agent_problem()
+            if problem is None:
+                return
+            if problem != told:
+                log.warning("%s", problem)
+                told = problem
+            if self._agent_answers and not _interactive():
+                return
+            await asyncio.sleep(AGENT_CHECK_SEC)
+
+    async def _agent_problem(self) -> str | None:
+        """Why the local agent could not answer a run, or None. Keeps the secret it accepts."""
+        url = self.config.agui_url
+        given = self.config.signing_secret
+        refused = 0
+        for secret, source in [(given, ""), *_local_secrets()]:
+            status = await self._knock(secret)
+            self._agent_answers = status is not None
+            if status is None:
+                return (
+                    f"Nothing is answering at {url}. Start your agent and this carries on by "
+                    "itself. If it listens somewhere else, run the command again with "
+                    "AGENT_AGUI_URL set to its address."
+                )
+            if status not in (401, 403, 404, 405):
+                if source:
+                    log.info("Using the signing secret your agent already has, from %s.", source)
+                    self.config.signing_secret = secret
+                return None
+            refused = status
+
+        if refused in (404, 405):
+            return (
+                f"Something is running at {url}, but it does not take runs there ({refused}). "
+                "Set AGENT_AGUI_URL to the address where your agent serves AG-UI."
+            )
+        if not given:
+            return (
+                f"Your agent at {url} wants a signature ({refused}). Set BLOB_SIGNING_SECRET to "
+                "the secret it checks; Blob shows one when you add the agent."
+            )
+        line = "BLOB_SIGNING_SECRET=" + (given if _interactive() else "(from Blob)")
+        return (
+            f"Your agent at {url} refused Blob's signature ({refused}). Add this line to the "
+            f"agent's settings and restart it; this carries on by itself:\n\n    {line}\n\n"
+            "Janus keeps its settings in ~/.janus/.env."
+        )
+
+    async def _knock(self, secret: str) -> int | None:
+        """What the agent answers to a signed, empty body; None when nothing is there.
+
+        Empty on purpose. The signature is over the bytes, so a right one is accepted and a
+        wrong one refused as it would be for a run, and no agent can start a run from it.
+        """
+        headers = {"content-type": "application/json", **_signed(secret, b"")}
+        try:
+            async with httpx.AsyncClient(timeout=AGENT_KNOCK_TIMEOUT_SEC) as client:
+                answer = await client.post(self.config.agui_url, content=b"", headers=headers)
+        except (httpx.ConnectError, httpx.ConnectTimeout):
+            return None
+        except httpx.HTTPError:
+            # Something is there and did not say no: a slow agent is not an absent one.
+            return 200
+        return answer.status_code
 
     async def serve_forever(self) -> None:
         """Connect, and keep connecting.
@@ -190,28 +349,46 @@ class Bridge:
         """
         delay = RECONNECT_MIN_SEC
         while True:
+            self._was_ready = False
             try:
                 await self._session()
-                delay = RECONNECT_MIN_SEC  # a clean run means the next retry starts small
             except websockets.InvalidStatus as error:
                 status = error.response.status_code
                 if status in (401, 403):
-                    # A bad token does not get better by trying again, and hammering an
-                    # endpoint with a dead credential is how a client gets blocked.
-                    raise SystemExit(
-                        "Blob refused the bot token. Check BLOB_BOT_TOKEN, and that the "
-                        "app is still enabled."
-                    ) from error
+                    await self._refused("")
+                    continue
                 log.warning("connection refused with %s", status)
+            except websockets.ConnectionClosed as error:
+                if error.rcvd is not None and error.rcvd.code == CLOSE_UNAUTHORIZED:
+                    await self._refused(error.rcvd.reason)
+                    continue
+                log.warning("connection lost: %s", error)
             except (OSError, websockets.WebSocketException) as error:
                 log.warning("connection lost: %s", error)
             except Exception:
                 log.exception("unexpected failure in the connection loop")
 
+            if self._was_ready:
+                # It worked until it did not, so the next retry starts small. Asked of the
+                # connection rather than of how it ended: a long one nearly always ends in
+                # an error, and the wait then only ever grew.
+                delay = RECONNECT_MIN_SEC
             wait = random.uniform(0, delay)  # noqa: S311 — reconnect jitter, not cryptography
             log.info("reconnecting in %.1fs", wait)
             await asyncio.sleep(wait)
             delay = min(delay * 2, RECONNECT_MAX_SEC)
+
+    async def _refused(self, reason: str) -> None:
+        """Stop, or wait a good while: a refusal does not get better by trying again at once.
+
+        To a person it is the end, with what to do about it. Under a service manager an exit
+        is a restart ten seconds later, so there it stays and asks rarely.
+        """
+        what = f"Blob refused this agent: {reason or REFUSED}"
+        if _interactive():
+            raise SystemExit(what)
+        log.error("%s Asking again in %d minutes.", what, REFUSED_RETRY_SEC // 60)
+        await asyncio.sleep(REFUSED_RETRY_SEC)
 
     async def _session(self) -> None:
         """One connection, from handshake to disconnect."""
@@ -225,8 +402,8 @@ class Bridge:
             max_size=MAX_FRAME_BYTES,
             open_timeout=30,
             ping_interval=None,  # the protocol has its own ping; two is noise
+            ssl=_tls() if self.config.socket_url.startswith("wss:") else None,
         ) as socket:
-            log.info("connected to %s", self.config.socket_url)
             heartbeat = asyncio.create_task(self._heartbeat(socket))
             try:
                 await self._read_loop(socket)
@@ -253,10 +430,11 @@ class Bridge:
 
             kind = frame.get("t")
             if kind == "ready":
+                self._was_ready = True
                 log.info(
-                    "authenticated as %r (scopes: %s)",
+                    "%s is connected to %s. Keep this running.",
                     frame.get("name"),
-                    ", ".join(frame.get("scopes") or []) or "none",
+                    self.config.blob_url,
                 )
                 await self._say_hello(socket)
             elif kind == "run":
@@ -266,7 +444,7 @@ class Bridge:
             elif kind == "pong":
                 pass
             elif kind == "hello_ok":
-                log.info("Blob accepted the description")
+                log.debug("Blob accepted the description")
             elif kind == "error":
                 log.warning("Blob said: %s", frame.get("message"))
             else:
@@ -352,15 +530,12 @@ class Bridge:
         """POST the run to the local AG-UI server, signed the way Blob signs a delivery —
         and carrying the run's trace, as Blob's own POST would, when the frame had one."""
         body = json.dumps(run_input).encode()
-        timestamp = int(time.time())
         headers = {
             "content-type": "application/json",
             "accept": "text/event-stream",
             **(trace or {}),
+            **_signed(self.config.signing_secret, body),
         }
-        if self.config.signing_secret:
-            headers["x-blob-request-timestamp"] = str(timestamp)
-            headers["x-blob-signature"] = _sign(self.config.signing_secret, timestamp, body)
 
         timeout = httpx.Timeout(AGENT_TIMEOUT_SEC, read=AGENT_TIMEOUT_SEC)
         async with httpx.AsyncClient(timeout=timeout) as client:
@@ -387,15 +562,27 @@ class Bridge:
             await asyncio.gather(*pending, return_exceptions=True)
 
 
+async def _serve(config: Config) -> None:
+    # Built in here because before Python 3.10 a semaphore belongs to the loop that is
+    # running when it is made.
+    bridge = Bridge(config)
+    await bridge.wait_for_agent()
+    await bridge.serve_forever()
+
+
 def main() -> None:
     logging.basicConfig(
         level=os.getenv("LOG_LEVEL", "INFO").upper(),
-        format="%(asctime)s %(levelname)-7s %(name)s  %(message)s",
+        format="%(message)s"
+        if _interactive()
+        else "%(asctime)s %(levelname)-7s %(name)s  %(message)s",
     )
+    # One line per request, and the bridge knocks every few seconds while it waits.
+    logging.getLogger("httpx").setLevel(logging.WARNING)
     config = Config()
-    log.info("bridging %s  ->  %s", config.socket_url, config.agui_url)
+    log.info("Connecting the agent at %s to %s.", config.agui_url, config.blob_url)
     try:
-        asyncio.run(Bridge(config).serve_forever())
+        asyncio.run(_serve(config))
     except KeyboardInterrupt:
         sys.exit(0)
 

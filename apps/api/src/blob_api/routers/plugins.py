@@ -41,6 +41,7 @@ from ..services import audit as audit_service
 from ..services import channels as channel_service
 from ..services import commands as command_service
 from ..services import policies as policy_service
+from ..services import users as user_service
 from ..services.audit import actor_for
 from ..tools import agent_bridge
 
@@ -355,7 +356,7 @@ async def install_plugin(
         await _assert_reachable(manifest.request_url, policy)
         await _assert_reachable(manifest.agui_url, policy)
 
-    async with transaction() as (session, _after):
+    async with transaction() as (session, after):
         installed = await registry.install(
             session,
             workspace_id=admin.workspace_id,
@@ -378,6 +379,8 @@ async def install_plugin(
         )
         row = await registry.by_id(session, installed.plugin_id, admin.workspace_id)
         plugin = await _to_plugin(session, row)
+        bot = await user_service.get_user(session, admin.workspace_id, installed.bot_user_id)
+        after.add(lambda: user_service.announce(admin.workspace_id, bot))
 
     return InstalledOut(
         plugin=plugin,

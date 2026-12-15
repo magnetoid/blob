@@ -19496,6 +19496,28 @@
         ]
       }
     },
+    "/api/agents/connect": {
+      "get": {
+        "description": "The script the copied command fetches, which connects an agent on that machine.\n\nPublic: a terminal has no session to send, and there is nothing in the script but the\nbridge and this server's own address. The token is in the command, not here.",
+        "operationId": "connect_source_api_agents_connect_get",
+        "responses": {
+          "200": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Connect Source",
+        "tags": [
+          "my-agents"
+        ]
+      }
+    },
     "/api/agents/memory": {
       "delete": {
         "operationId": "forget_all_my_memories_api_agents_memory_delete",

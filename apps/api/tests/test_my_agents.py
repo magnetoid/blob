@@ -10,10 +10,14 @@ is somebody else's, because whose agent something is stays private.
 
 from __future__ import annotations
 
+from typing import Any
+
+import pytest
 import pytest_asyncio
 from sqlalchemy import text
 
 from blob_api.db.engine import SessionFactory
+from blob_api.realtime import hub
 from blob_api.routers.my_agents import PERSONAL_SCOPES
 from blob_api.services import agent_access
 
@@ -97,6 +101,22 @@ class TestAttaching:
             assert await may(team["marko"]) is True
             assert await may(team["ana"]) is False
             assert await may(team["owner"]) is False
+
+    async def test_open_clients_are_told_who_it_is(
+        self, team: dict, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # A client draws an id it was never told about as "Someone", and the first thing a
+        # person does with a new agent is open a conversation with it.
+        sent: list[tuple[str, Any]] = []
+        monkeypatch.setattr(hub, "to_workspace", lambda ws, event: sent.append((ws, event)))
+
+        attached = await attach(team["marko"], "Rex")
+
+        [(workspace_id, event)] = [s for s in sent if s[1]["t"] == "user.updated"]
+        assert workspace_id == team["workspace_id"]
+        assert event["user"]["id"] == attached["agent"]["botUserId"]
+        assert event["user"]["displayName"] == "Rex"
+        assert event["user"]["kind"] == "bot"
 
     async def test_two_agents_with_the_same_name_get_distinct_slugs(self, team: dict) -> None:
         first = await attach(team["marko"], "Helper")

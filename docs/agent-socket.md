@@ -167,29 +167,68 @@ deduplication and poison-message questions that implies. `agent_runs` records wh
 happened either way, so a run lost this way is visible in the console rather than
 invisible.
 
-## Running the bridge
+## Connecting an agent
 
-`tools/agent_bridge.py` holds the socket and forwards each run to an AG-UI server already
-running on the same machine — it does not implement an agent. That means the agent's own
-tested AG-UI path answers, unmodified, and it works for anything that speaks the protocol.
+In Blob, **Settings → My agents** (or **Admin → Apps & agents** for the workspace's), name the
+agent and paste the command that comes back on the machine it runs on:
 
 ```bash
-export BLOB_URL=https://chat.example.com
-export BLOB_BOT_TOKEN=blob-bot-…            # shown once, when you add the app
-export AGENT_AGUI_URL=http://127.0.0.1:8642/v1/agui
-export BLOB_SIGNING_SECRET=…                # the secret the local agent verifies with
-export AGENT_NAME=Janus                     # optional, sent in `hello`
-export AGENT_DESCRIPTION="…"                # optional, sent in `hello`
-export AGENT_VERSION=1.2.0                  # optional, sent in `hello`
-export AGENT_TIMEOUT_SEC=140                # optional: how long one run may take locally
-
-python -m blob_api.tools.agent_bridge
+curl -fsSL https://chat.example.com/api/agents/connect | BLOB_BOT_TOKEN=blob-bot-… BLOB_SIGNING_SECRET=… sh
 ```
 
+That is the whole of it on a Mac or Linux. The script
+([tools/connect_script.py](../apps/api/src/blob_api/tools/connect_script.py)) holds no
+credential and is public; the two values are in the command. It writes the bridge under
+`~/.blob`, runs it with `uv` if that is installed and otherwise with any Python from 3.9 up, in
+an environment of its own, and the page says when the agent has connected. It stays connected
+for as long as the command runs.
+
+The bridge, `tools/agent_bridge.py`, holds the socket and forwards each run to an AG-UI server
+already running on the same machine — it does not implement an agent. That means the agent's
+own tested AG-UI path answers, unmodified, and it works for anything that speaks the protocol.
+
+Before it dials, it knocks on the local agent with a signed, **empty** `POST`, which no agent
+can start a run from:
+
+| The agent answers | The bridge |
+|---|---|
+| nothing | says the agent is not running, and carries on once it is |
+| `401`, `403` | tries the secret the agent already has in `~/.janus/.env`; failing that, says which line to add |
+| `404`, `405` | says that address does not take runs |
+| anything else, usually `400` | connects |
+
+So an agent should verify the signature before it reads the body, as Janus does. With no
+terminal attached only the first row waits: an agent that answers and says no is logged and
+connected anyway, since it may refuse an empty body and take a real run.
+
+By hand, or on Windows, download the script from the same page and set these:
+
+| Variable | |
+|---|---|
+| `BLOB_URL` | `https://chat.example.com` |
+| `BLOB_BOT_TOKEN` | shown once, when you add the agent |
+| `BLOB_SIGNING_SECRET` | the secret the local agent verifies with |
+| `AGENT_AGUI_URL` | where the agent takes runs; `http://127.0.0.1:8642/v1/agui` if unset |
+| `AGENT_NAME`, `AGENT_DESCRIPTION`, `AGENT_VERSION` | optional, sent in `hello` |
+| `AGENT_TIMEOUT_SEC` | optional: how long one run may take locally, 140 if unset |
+
+```bash
+export BLOB_URL=… BLOB_BOT_TOKEN=… BLOB_SIGNING_SECRET=…
+python3 -m venv blob-bridge
+blob-bridge/bin/pip install httpx 'websockets>=14'
+blob-bridge/bin/python agent_bridge.py
+```
+
+The page has the same lines filled in, and their PowerShell twins for Windows.
+
 It reconnects with exponential backoff and full jitter — fifty agents reconnecting on the
-same schedule is how a server that just came back goes down again — and exits rather than
-retrying when the token is refused, because a dead credential does not get better by
-hammering the endpoint.
+same schedule is how a server that just came back goes down again. A refused token is not a
+lost connection: Blob accepts the socket and closes it with 1008 — with a reason when it is the
+workspace's app policy that says no, and not the token — and the bridge then says so and exits,
+because a dead credential does not get better by hammering the endpoint. With no terminal
+attached it waits five minutes between tries instead, since a service manager would turn the
+exit into a retry every ten seconds.
 
 Nothing is logged that would leak a secret or a message body: connection, authentication,
-disconnection and run ids only.
+disconnection and run ids only. The one time the signing secret is printed, as the line to add
+to the agent, it is to a terminal and never to a log.
