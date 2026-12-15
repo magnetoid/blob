@@ -34,6 +34,21 @@
 
 # Part 1 — The ground reads its own colours (PR 1, no intended visible change)
 
+**Amended while building (2026-12-15).** What was built differs from the tasks below in
+these points, and the spec's §1 has the reasons:
+
+- The selected row is `--ground-selected` — `--sidebar-primary` at 13% — with
+  `--sidebar-primary` text, not `--sidebar-accent`; `--ground-selected` was kept, not
+  removed.
+- `GROUND_MUTED_SHARE` is 0.60, not 72%, and `--ground-muted` mixes in sRGB
+  (`color-mix(in srgb, …)`), as every check of it computes.
+- `SHAPE_PAIRS` is `--sidebar-primary` on `--sidebar` only, and a check of the selected
+  row's text on its own wash was added beside the secondary-text one.
+- `--sidebar-primary` and its foreground follow `--primary`'s pair by default
+  (`var(--primary)`, `var(--primary-foreground)`) in light and dark, not dark's copied
+  values; the contrast checks fall back to `--primary`'s pair where a palette leaves the
+  sidebar's unset.
+
 ### Task 1: Ground tokens
 
 **Files:**
@@ -119,6 +134,19 @@ it('the top bar borrows a page colour only inside its search field', () => {
 ---
 
 # Part 2 — The two templates (PR 2)
+
+**Before Task 4.** Part 1 left three debts that a template with a dark sidebar beside a
+white page would show, and Part 2 clears them first:
+
+- Ghost buttons on the ground (`components/ui/button.tsx:15-16`) hover and open with
+  `bg-muted text-foreground` and focus with `ring-ring` — the page's colours, which
+  `styles/ground.test.ts` cannot see because they arrive through the variant.
+- The `--blob-accent-wash*` bridges point at `--sidebar-accent` (`styles/tokens.css:75-77`)
+  and are read on page surfaces by about thirty legacy rules; a template with a dark
+  `--sidebar-accent` would turn those washes dark under page text.
+- Task 4's "`B0_HEX[mode]` gains `'--sidebar-accent'` so a tile can show the selected row"
+  should read `--sidebar-primary`: the selected row is drawn from it, not from
+  `--sidebar-accent`.
 
 ### Task 4: Blob classic, light and dark
 

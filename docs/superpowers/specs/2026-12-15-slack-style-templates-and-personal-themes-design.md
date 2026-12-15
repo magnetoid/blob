@@ -102,7 +102,10 @@ text, taken from `--sidebar-primary`, which every preset already sets to its bra
 colour. One case is handled in `styles/theme.css`: b0's dark `--sidebar-primary` is blue
 where `--primary` is near-white, which would turn Midnight's selected channel and badge
 blue; dark `--sidebar-primary` and its foreground are set to the dark `--primary` pair,
-recorded in `theme.test.ts` as a third documented departure from b0. A preset's stored
+recorded in `theme.test.ts` as a third documented departure from b0. (Then, in review:
+they are `var(--primary)` and `var(--primary-foreground)` in light and dark, so a theme
+that sets only `--primary` keeps its brand on the ground too; secondary text there,
+`--ground-muted`, mixes in sRGB, the space every check of it computes in.) A preset's stored
 values are not edited. The cost: a template cannot give the selected channel a solid
 fill of its own, as Slack does; Blob classic's is a bright wash with bright text.
 
