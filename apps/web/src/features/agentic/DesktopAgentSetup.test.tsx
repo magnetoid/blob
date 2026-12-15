@@ -46,6 +46,27 @@ describe('DesktopAgentSetup', () => {
     expect(command()).not.toContain('AGENT_AGUI_URL');
   });
 
+  it('sets every value by hand so that Python is told it, on each kind of computer', () => {
+    render(<DesktopAgentSetup agentName="Rex" botToken="t" signingSecret="s3" />);
+    fireEvent.change(screen.getByLabelText('Where the agent serves AG-UI'), {
+      target: { value: "http://localhost:9000/it's" },
+    });
+
+    // Without `export` they are the shell's own, and the bridge says BLOB_URL is not set.
+    expect(screen.getByText(/^export /).textContent?.split('\n').slice(0, 4)).toEqual([
+      'export BLOB_URL=https://chat.example.com',
+      'export BLOB_BOT_TOKEN=t',
+      'export BLOB_SIGNING_SECRET=s3',
+      String.raw`export AGENT_AGUI_URL='http://localhost:9000/it'\''s'`,
+    ]);
+    expect(screen.getByText(/^\$env:/).textContent?.split('\n').slice(0, 4)).toEqual([
+      "$env:BLOB_URL = 'https://chat.example.com'",
+      "$env:BLOB_BOT_TOKEN = 't'",
+      "$env:BLOB_SIGNING_SECRET = 's3'",
+      "$env:AGENT_AGUI_URL = 'http://localhost:9000/it''s'",
+    ]);
+  });
+
   it('says nothing about being connected where the page cannot tell', () => {
     render(<DesktopAgentSetup agentName="Rex" botToken="t" signingSecret={null} />);
     expect(screen.queryByRole('status')).toBeNull();

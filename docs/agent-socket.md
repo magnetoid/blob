@@ -213,9 +213,13 @@ By hand, or on Windows, download the script from the same page and set these:
 | `AGENT_TIMEOUT_SEC` | optional: how long one run may take locally, 140 if unset |
 
 ```bash
-pip install httpx websockets
-python agent_bridge.py
+export BLOB_URL=… BLOB_BOT_TOKEN=… BLOB_SIGNING_SECRET=…
+python3 -m venv blob-bridge
+blob-bridge/bin/pip install httpx 'websockets>=14'
+blob-bridge/bin/python agent_bridge.py
 ```
+
+The page has the same lines filled in, and their PowerShell twins for Windows.
 
 It reconnects with exponential backoff and full jitter — fifty agents reconnecting on the
 same schedule is how a server that just came back goes down again. A refused token is not a

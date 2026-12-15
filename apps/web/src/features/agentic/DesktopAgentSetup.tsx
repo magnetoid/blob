@@ -39,6 +39,12 @@ function shellWord(value: string): string {
   return /^[\w@%+=:,./-]+$/.test(value) ? value : `'${value.replaceAll("'", `'\\''`)}'`;
 }
 
+/** `value` as one string in PowerShell, where nothing inside single quotes means anything
+ * but a quote, which is doubled. */
+function powerShellString(value: string): string {
+  return `'${value.replaceAll("'", "''")}'`;
+}
+
 export function DesktopAgentSetup({
   agentName,
   botToken,
@@ -52,19 +58,28 @@ export function DesktopAgentSetup({
 
   const origin = window.location.origin;
   const address = agentUrl.trim() || DEFAULT_AGENT_URL;
-  const settings = [
-    `BLOB_BOT_TOKEN=${shellWord(botToken)}`,
-    ...(signingSecret ? [`BLOB_SIGNING_SECRET=${shellWord(signingSecret)}`] : []),
-    ...(address === DEFAULT_AGENT_URL ? [] : [`AGENT_AGUI_URL=${shellWord(address)}`]),
+  const settings: [name: string, value: string][] = [
+    ['BLOB_BOT_TOKEN', botToken],
+    ...(signingSecret ? [['BLOB_SIGNING_SECRET', signingSecret] as [string, string]] : []),
+    ...(address === DEFAULT_AGENT_URL ? [] : [['AGENT_AGUI_URL', address] as [string, string]]),
   ];
-  const command = `curl -fsSL ${origin}/api/agents/connect | ${settings.join(' ')} sh`;
+  const given = settings.map(([name, value]) => `${name}=${shellWord(value)}`).join(' ');
+  const command = `curl -fsSL ${origin}/api/agents/connect | ${given} sh`;
 
-  const byHand = [
-    `BLOB_URL=${origin}`,
-    ...settings,
-    '',
-    'pip install httpx websockets',
-    'python agent_bridge.py',
+  const byHand: [name: string, value: string][] = [['BLOB_URL', origin], ...settings];
+  // Exported, or Python is never told them. An environment of its own, because the Python on
+  // many machines will not have packages installed into it.
+  const onUnix = [
+    ...byHand.map(([name, value]) => `export ${name}=${shellWord(value)}`),
+    'python3 -m venv blob-bridge',
+    "blob-bridge/bin/pip install httpx 'websockets>=14'",
+    'blob-bridge/bin/python agent_bridge.py',
+  ].join('\n');
+  const onWindows = [
+    ...byHand.map(([name, value]) => `$env:${name} = ${powerShellString(value)}`),
+    'py -m venv blob-bridge',
+    "blob-bridge\\Scripts\\python -m pip install httpx 'websockets>=14'",
+    'blob-bridge\\Scripts\\python agent_bridge.py',
   ].join('\n');
 
   async function copy() {
@@ -138,11 +153,16 @@ export function DesktopAgentSetup({
           <a className="btn btn-ghost" href={bridgeHref} download="agent_bridge.py">
             Download agent_bridge.py
           </a>{' '}
-          and put it beside the agent. It needs Python 3.9 or newer. Set these as environment
-          variables, then run the last two lines.
+          It needs Python 3.9 or newer. In a terminal, go to the folder it is in, then paste
+          the lines for your computer.
         </p>
+        <div className="pref-label">Mac or Linux</div>
         <pre className="admin-command-block">
-          <code>{byHand}</code>
+          <code>{onUnix}</code>
+        </pre>
+        <div className="pref-label">Windows, in PowerShell</div>
+        <pre className="admin-command-block">
+          <code>{onWindows}</code>
         </pre>
       </details>
     </div>
