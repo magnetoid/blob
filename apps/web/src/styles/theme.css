@@ -11,6 +11,14 @@
  * 4.91:1 and 5.20:1. `theme.test.ts` holds every value and measures those pairs; ADR 0043
  * records the changes.
  *
+ * A third departure is structural: `--sidebar-primary` and its foreground are `var()`s of
+ * `--primary` and `--primary-foreground` in both modes, where b0 has literals — equal to
+ * them in light, a blue with white on it in dark. The ground's brand (the selected
+ * channel, the mention badge, the workspace tile) reads them, so the default dark ground
+ * wears the page's brand rather than a blue the page has nowhere, and a theme that sets
+ * only `--primary` keeps its brand there too. A theme that sets either name itself still
+ * wins: it is inline style.
+ *
  * Dark is Blob's three states, not shadcn's `.dark` class: an explicit choice stamps
  * `data-theme` on <html>, "system" stamps nothing and leaves it to the OS. So the dark
  * palette is written twice — under the media query for whoever has not chosen light, and
@@ -108,8 +116,10 @@
   --radius: 0.625rem;
   --sidebar: oklch(0.985 0 0);
   --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.205 0 0);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
+  /* b0 writes literals here: --primary's pair in light, a blue with white on it in dark.
+     Blob's follow --primary's pair in both modes. See the note at the top. */
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
   --sidebar-accent: oklch(0.97 0 0);
   --sidebar-accent-foreground: oklch(0.205 0 0);
   --sidebar-border: oklch(0.922 0 0);
@@ -144,8 +154,8 @@
     --chart-5: oklch(0.269 0 0);
     --sidebar: oklch(0.205 0 0);
     --sidebar-foreground: oklch(0.985 0 0);
-    --sidebar-primary: oklch(0.488 0.243 264.376);
-    --sidebar-primary-foreground: oklch(0.985 0 0);
+    --sidebar-primary: var(--primary);
+    --sidebar-primary-foreground: var(--primary-foreground);
     --sidebar-accent: oklch(0.269 0 0);
     --sidebar-accent-foreground: oklch(0.985 0 0);
     --sidebar-border: oklch(1 0 0 / 10%);
@@ -180,8 +190,8 @@
   --chart-5: oklch(0.269 0 0);
   --sidebar: oklch(0.205 0 0);
   --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
   --sidebar-accent: oklch(0.269 0 0);
   --sidebar-accent-foreground: oklch(0.985 0 0);
   --sidebar-border: oklch(1 0 0 / 10%);

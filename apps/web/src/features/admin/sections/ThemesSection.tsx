@@ -20,7 +20,7 @@ import {
   previewTheme,
   themeChoices,
 } from "../../../lib/theme.ts";
-import { themeContrastIssues } from "../../../lib/themeContrast.ts";
+import { themeContrastIssues, themePalette } from "../../../lib/themeContrast.ts";
 import { Alert, AlertDescription, AlertTitle } from "../../../components/ui/alert.tsx";
 import { Badge } from "../../../components/ui/badge.tsx";
 import { Button } from "../../../components/ui/button.tsx";
@@ -174,10 +174,10 @@ export function ThemesSection({
   }
 
   const editableGroups = useMemo(() => Object.entries(groups), [groups]);
-  const contrastIssues = useMemo(
-    () => themeContrastIssues({ ...baseTokens, ...tokens }),
-    [baseTokens, tokens],
-  );
+  // What the theme draws with: `--sidebar-primary` follows an edited `--primary` unless
+  // the theme sets it, as theme.css's `var()` does on the page.
+  const palette = useMemo(() => themePalette(baseTokens, tokens), [baseTokens, tokens]);
+  const contrastIssues = useMemo(() => themeContrastIssues(palette), [palette]);
 
   if (editing) {
     return (
@@ -259,6 +259,7 @@ export function ThemesSection({
                       className={COLOUR_INPUT}
                       value={
                         toHex(tokens[token] ?? "") ??
+                        toHex(palette[token] ?? "") ??
                         baseTokens[token] ??
                         "#000000"
                       }

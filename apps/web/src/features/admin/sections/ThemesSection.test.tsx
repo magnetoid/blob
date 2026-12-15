@@ -118,6 +118,28 @@ describe("editing", () => {
     expect(screen.queryByRole("button", { name: /^Reset/ })).toBeNull();
   });
 
+  it("shows the sidebar's secondary text as it is mixed, until the theme sets it", async () => {
+    // The page's own value is a `color-mix()`, which a colour input cannot hold.
+    const groups = {
+      Surfaces: ["--sidebar"],
+      Text: ["--sidebar-foreground", "--sidebar-muted-foreground"],
+    };
+    const pale = theme("pale", "light", { "--sidebar": "#ffffff", "--sidebar-foreground": "#000000" });
+    vi.spyOn(api.themes, "list").mockResolvedValue({ themes: [pale], groups });
+    useStore.setState({ themes: [pale] } as never);
+    render(<ThemesSection onError={vi.fn()} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Duplicate pale" }));
+
+    const field = await screen.findByLabelText<HTMLInputElement>("sidebar-muted-foreground");
+    expect(field.value).toBe("#666666");
+    fireEvent.change(field, { target: { value: "#333333" } });
+    expect(field.value).toBe("#333333");
+    fireEvent.click(
+      screen.getByRole("button", { name: "Reset sidebar-muted-foreground to the built-in value" }),
+    );
+    expect(field.value).toBe("#666666");
+  });
+
   it("groups its fields as the server does, one card to a group, in the server's order", async () => {
     render(<ThemesSection onError={vi.fn()} />);
     fireEvent.click(await screen.findByRole("button", { name: "Duplicate linen" }));

@@ -60,8 +60,8 @@ const RANK: Record<Access, number> = { admin: 0, owner: 1, instance: 2 };
  */
 const BADGE = 'static h-[18px] translate-y-0 rounded-full border px-2 text-[11px] font-semibold';
 const BADGE_KIND = {
-  restricted: 'border-sidebar-border text-muted-foreground',
-  new: 'border-ring bg-sidebar-accent text-primary',
+  restricted: 'border-sidebar-border text-(--ground-muted)',
+  new: 'border-sidebar-ring bg-sidebar-accent text-sidebar-primary',
 };
 
 /**
@@ -69,7 +69,7 @@ const BADGE_KIND = {
  * edge, so it does not rest on a tint that a custom theme may have made faint.
  */
 const CURRENT_BAR =
-  'data-active:before:absolute data-active:before:inset-y-[7px] data-active:before:left-0 data-active:before:w-[3px] data-active:before:rounded-full data-active:before:bg-primary';
+  'data-active:before:absolute data-active:before:inset-y-[7px] data-active:before:left-0 data-active:before:w-[3px] data-active:before:rounded-full data-active:before:bg-sidebar-primary';
 
 export function ConsoleNav({
   id,
@@ -152,7 +152,7 @@ export function ConsoleNav({
         <Button
           variant="ghost"
           size="sm"
-          className="-ml-1 self-start text-muted-foreground"
+          className="-ml-1 self-start text-(--ground-muted)"
           onClick={() => navigate('/')}
         >
           <ChevronLeftIcon size="sm" />
@@ -160,13 +160,15 @@ export function ConsoleNav({
         </Button>
         <div className="px-1">
           <p className="font-heading text-base font-semibold tracking-tight">{title}</p>
-          <p className="mt-0.5 text-xs text-muted-foreground">
+          <p className="mt-0.5 text-xs text-(--ground-muted)">
             {subtitle ??
               (viewer.role === 'owner'
                 ? 'You own this workspace.'
                 : 'You are an admin. Only the owner can change roles.')}
           </p>
         </div>
+        {/* The field is a page surface on the ground (`SidebarInput` fills it with the page's
+            background), as the top bar's search is, so it and its icon wear page colours. */}
         <div className="relative">
           <SearchIcon
             size="sm"
@@ -177,7 +179,7 @@ export function ConsoleNav({
             onChange={(e) => setFilter(e.target.value)}
             placeholder="Find a setting"
             aria-label="Filter sections"
-            className="pl-8"
+            className="pl-8 text-foreground"
           />
         </div>
       </SidebarHeader>
@@ -190,7 +192,7 @@ export function ConsoleNav({
             {group.label && (
               // The label is the heading's content; `render` only names the element.
               // eslint-disable-next-line jsx-a11y/heading-has-content
-              <SidebarGroupLabel render={<h2 />} className="text-muted-foreground">
+              <SidebarGroupLabel render={<h2 />} className="text-(--ground-muted)">
                 {group.label}
               </SidebarGroupLabel>
             )}
@@ -199,7 +201,7 @@ export function ConsoleNav({
         ))}
 
         {visible.length === 0 && (
-          <p className="px-4 py-2 text-sm text-muted-foreground">Nothing matched.</p>
+          <p className="px-4 py-2 text-sm text-(--ground-muted)">Nothing matched.</p>
         )}
       </SidebarContent>
     </nav>

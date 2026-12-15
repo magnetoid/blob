@@ -127,7 +127,7 @@ export function toHex(value: string): string | null {
 }
 
 /** `front` laid over `back` — source-over. */
-function composite(front: Rgb, back: Rgb): Rgb {
+export function composite(front: Rgb, back: Rgb): Rgb {
   const alpha = front.alpha + back.alpha * (1 - front.alpha);
   const channel = (top: number, bottom: number) =>
     alpha === 0 ? 0 : (top * front.alpha + bottom * back.alpha * (1 - front.alpha)) / alpha;

@@ -75,8 +75,8 @@ import { FALLBACK_MS } from '../../lib/usePresence.ts';
 const NO_SECTIONS: SidebarSection[] = [];
 
 /**
- * A row on the ground: the Meadow washes for hover, press and the row you are on, which are
- * mixed against whatever the ground is (`--ground-*`), and the accent for where you are.
+ * A row on the ground: the washes for hover and press, mixed from the sidebar's own foreground
+ * (`--ground-*`), and `--ground-selected` and the sidebar's brand for the row you are on.
  * Unread is weight, as in Slack. On the rail a row is a 44px square, its icon centred by
  * the button's own alignment.
  */
@@ -84,8 +84,8 @@ const ROW = cn(
   'text-sidebar-foreground transition-[width,height,padding,background-color,color,translate,scale] duration-(--dur-fast)',
   'hover:translate-x-(--motion-slide) hover:bg-(--ground-hover) hover:text-sidebar-foreground',
   'active:scale-(--motion-press) active:bg-(--ground-press) active:text-sidebar-foreground',
-  'data-active:bg-(--ground-selected) data-active:font-semibold data-active:text-(--blob-accent)',
-  'data-active:hover:bg-(--ground-selected) data-active:hover:text-(--blob-accent)',
+  'data-active:bg-(--ground-selected) data-active:font-semibold data-active:text-sidebar-primary',
+  'data-active:hover:bg-(--ground-selected) data-active:hover:text-sidebar-primary',
   'data-[unread=true]:font-semibold',
   'group-data-[collapsible=icon]:mx-auto group-data-[collapsible=icon]:size-11! group-data-[collapsible=icon]:justify-center',
 );
@@ -101,7 +101,7 @@ const BADGE = cn(
 );
 const BADGE_TONE = {
   mention:
-    'bg-(--blob-accent) text-(--blob-accent-contrast) peer-hover/menu-button:text-(--blob-accent-contrast) peer-data-active/menu-button:text-(--blob-accent-contrast)',
+    'bg-sidebar-primary text-sidebar-primary-foreground peer-hover/menu-button:text-sidebar-primary-foreground peer-data-active/menu-button:text-sidebar-primary-foreground',
   quiet:
     'bg-(--clay) text-(--clay-text) peer-hover/menu-button:text-(--clay-text) peer-data-active/menu-button:text-(--clay-text)',
 };
@@ -232,7 +232,7 @@ export function Sidebar() {
           <SidebarHeader className="min-h-13 flex-row items-center gap-2 py-3 ps-4 pe-12 pointer-coarse:min-h-17 pointer-coarse:pe-16">
             <span
               aria-hidden="true"
-              className="grid size-6 flex-none place-items-center rounded-(--blob-radius-md) bg-(--blob-accent) text-(length:--blob-text-base) leading-none font-bold text-(--blob-accent-contrast) select-none"
+              className="grid size-6 flex-none place-items-center rounded-(--blob-radius-md) bg-sidebar-primary text-(length:--blob-text-base) leading-none font-bold text-sidebar-primary-foreground select-none"
             >
               {workspaceName.trim().charAt(0).toUpperCase() || 'B'}
             </span>
@@ -312,7 +312,7 @@ export function Sidebar() {
               {!folded && (
                 // The label is the heading's content; `render` only names the element.
                 // eslint-disable-next-line jsx-a11y/heading-has-content
-                <SidebarGroupLabel render={<h2 />} className="text-muted-foreground">
+                <SidebarGroupLabel render={<h2 />} className="text-(--ground-muted)">
                   Channels
                 </SidebarGroupLabel>
               )}
@@ -367,7 +367,7 @@ export function Sidebar() {
                 {!folded && (
                   <>
                     {/* eslint-disable-next-line jsx-a11y/heading-has-content */}
-                    <SidebarGroupLabel render={<h2 />} className="text-muted-foreground">
+                    <SidebarGroupLabel render={<h2 />} className="text-(--ground-muted)">
                       Agents
                     </SidebarGroupLabel>
                     <SidebarGroupAction
@@ -376,7 +376,7 @@ export function Sidebar() {
                       aria-current={activeView === 'agents' ? 'page' : undefined}
                       data-tooltip="All agents"
                       data-tooltip-align="end"
-                      className="text-muted-foreground hover:bg-(--ground-hover) hover:text-sidebar-foreground"
+                      className="text-(--ground-muted) hover:bg-(--ground-hover) hover:text-sidebar-foreground"
                     >
                       <SparkIcon size="sm" />
                     </SidebarGroupAction>
@@ -435,7 +435,7 @@ export function Sidebar() {
               {!folded && (
                 <>
                   {/* eslint-disable-next-line jsx-a11y/heading-has-content */}
-                  <SidebarGroupLabel render={<h2 />} className="text-muted-foreground">
+                  <SidebarGroupLabel render={<h2 />} className="text-(--ground-muted)">
                     Direct messages
                   </SidebarGroupLabel>
                   <SidebarGroupAction
@@ -443,7 +443,7 @@ export function Sidebar() {
                     aria-label="New message"
                     data-tooltip="New message"
                     data-tooltip-align="end"
-                    className="text-muted-foreground hover:bg-(--ground-hover) hover:text-sidebar-foreground"
+                    className="text-(--ground-muted) hover:bg-(--ground-hover) hover:text-sidebar-foreground"
                   >
                     <PlusIcon size="sm" />
                   </SidebarGroupAction>
@@ -607,7 +607,7 @@ function PlaceRow({
         // would only say it again.
         aria-label={folded ? label : undefined}
         title={folded ? label : undefined}
-        className={cn(ROW, muted && 'text-muted-foreground', endRoom(Boolean(badge), false))}
+        className={cn(ROW, muted && 'text-(--ground-muted)', endRoom(Boolean(badge), false))}
         onClick={onSelect}
       >
         {icon}
@@ -644,7 +644,7 @@ function ActionRow({
         aria-current={active ? 'page' : undefined}
         aria-label={folded ? label : undefined}
         title={folded ? label : undefined}
-        className={cn(ROW, 'text-muted-foreground')}
+        className={cn(ROW, 'text-(--ground-muted)')}
         onClick={onSelect}
       >
         {icon}
@@ -788,7 +788,7 @@ function ChannelRow({
           <span
             aria-hidden="true"
             data-mark={isDm ? 'dm' : channel.kind === 'private' ? 'private' : 'public'}
-            className="inline-grid w-4 flex-none place-items-center font-medium text-muted-foreground group-data-active/menu-button:text-(--blob-accent)"
+            className="inline-grid w-4 flex-none place-items-center font-medium text-(--ground-muted) group-data-active/menu-button:text-sidebar-primary"
           >
             {isDm ? '•' : channel.kind === 'private' ? <LockIcon size="sm" /> : '#'}
           </span>
@@ -804,7 +804,7 @@ function ChannelRow({
             reading it as an unread. Not the accent: it is your own unfinished business. */}
         {!folded && !active && hasDraft && (
           <span
-            className="flex-none text-(length:--text-2xs) leading-[18px] text-muted-foreground italic"
+            className="flex-none text-(length:--text-2xs) leading-[18px] text-(--ground-muted) italic"
             title="You have an unsent draft here"
           >
             draft
@@ -815,7 +815,7 @@ function ChannelRow({
             role="img"
             aria-label={callLabel}
             title={callLabel}
-            className="inline-grid flex-none text-(--blob-accent) animate-[chip-in_var(--dur-fast)_var(--blob-ease-out)_both] group-data-[collapsible=icon]:hidden"
+            className="inline-grid flex-none text-sidebar-primary animate-[chip-in_var(--dur-fast)_var(--blob-ease-out)_both] group-data-[collapsible=icon]:hidden"
           >
             {liveKinds.includes('m') ? <VideoIcon size="sm" /> : <HuddleIcon size="sm" />}
           </span>
@@ -841,7 +841,7 @@ function ChannelRow({
           <SidebarMenuAction
             showOnHover
             aria-label={`Options for ${name}`}
-            className="size-7 w-7 -translate-y-1/2 rounded-sm text-muted-foreground peer-data-[size=default]/menu-button:top-1/2 hover:bg-(--ground-press) hover:text-sidebar-foreground group-data-[collapsible=icon]:top-6! group-data-[collapsible=icon]:right-0.5 group-data-[collapsible=icon]:flex group-data-[collapsible=icon]:size-5 group-data-[collapsible=icon]:translate-y-0 group-data-[collapsible=icon]:bg-sidebar"
+            className="size-7 w-7 -translate-y-1/2 rounded-sm text-(--ground-muted) peer-data-[size=default]/menu-button:top-1/2 hover:bg-(--ground-press) hover:text-sidebar-foreground group-data-[collapsible=icon]:top-6! group-data-[collapsible=icon]:right-0.5 group-data-[collapsible=icon]:flex group-data-[collapsible=icon]:size-5 group-data-[collapsible=icon]:translate-y-0 group-data-[collapsible=icon]:bg-sidebar"
             onClick={(event) => event.stopPropagation()}
           >
             <MoreIcon size="sm" />
@@ -901,7 +901,7 @@ function SectionGroup({
             render={<button type="button" />}
             aria-expanded={!section.collapsed}
             onClick={() => void setSidebarSections(toggleCollapsed(sections, section.id))}
-            className="w-full gap-1.5 pr-8 text-muted-foreground hover:bg-(--ground-hover) hover:text-sidebar-foreground"
+            className="w-full gap-1.5 pr-8 text-(--ground-muted) hover:bg-(--ground-hover) hover:text-sidebar-foreground"
           >
             <ChevronDownIcon
               size="sm"
@@ -918,7 +918,7 @@ function SectionGroup({
             trigger={
               <SidebarGroupAction
                 aria-label={`Options for ${section.name}`}
-                className="top-1.5 right-1 size-5 text-muted-foreground group-focus-within/section:opacity-100 group-hover/section:opacity-100 hover:bg-(--ground-press) hover:text-sidebar-foreground aria-expanded:opacity-100 md:opacity-0"
+                className="top-1.5 right-1 size-5 text-(--ground-muted) group-focus-within/section:opacity-100 group-hover/section:opacity-100 hover:bg-(--ground-press) hover:text-sidebar-foreground aria-expanded:opacity-100 md:opacity-0"
               >
                 <MoreIcon size="sm" />
               </SidebarGroupAction>
@@ -940,7 +940,7 @@ function SectionGroup({
         ))}
       </SidebarMenu>
       {!folded && !section.collapsed && conversations.length === 0 && (
-        <p className="px-2 py-1 text-xs text-muted-foreground">
+        <p className="px-2 py-1 text-xs text-(--ground-muted)">
           Move a conversation here from its ··· menu.
         </p>
       )}
