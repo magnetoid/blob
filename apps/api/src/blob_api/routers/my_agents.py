@@ -29,6 +29,7 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.responses import PlainTextResponse
 from pydantic import Field
 
+from ..config import settings
 from ..db.engine import session_scope, transaction
 from ..lib.auth import SessionUser, current_user, require_recent_member
 from ..lib.errors import bad_request, not_found
@@ -46,7 +47,9 @@ from ..services import channels as channel_service
 from ..services import commands as command_service
 from ..services import my_agents as agent_service
 from ..services import policies as policy_service
+from ..services import users as user_service
 from ..services.audit import actor_for
+from ..tools import connect_script
 
 router = APIRouter(prefix="/api/agents", tags=["my-agents"])
 
@@ -111,6 +114,16 @@ async def bridge_source(_user: SessionUser = Depends(current_user)) -> str:
     """
     # Off the event loop: a file read blocks every other request this process serves.
     return await asyncio.to_thread(_BRIDGE_SOURCE.read_text, encoding="utf-8")
+
+
+@router.get("/connect", response_class=PlainTextResponse)
+async def connect_source() -> str:
+    """The script the copied command fetches, which connects an agent on that machine.
+
+    Public: a terminal has no session to send, and there is nothing in the script but the
+    bridge and this server's own address. The token is in the command, not here.
+    """
+    return await asyncio.to_thread(connect_script.render, settings.PUBLIC_URL)
 
 
 class WorkspaceAgentOut(CamelModel):
@@ -186,7 +199,7 @@ async def attach(
     if len(base) < 3:
         raise bad_request("Give the agent a name of at least three letters or numbers.")
 
-    async with transaction() as (session, _after):
+    async with transaction() as (session, after):
         policy = await policy_service.effective_for(session, user.workspace_id)
         if not policy.may_connect_socket_agents:
             raise policy_service.refuse_socket_agent()
@@ -225,6 +238,8 @@ async def attach(
             metadata={"slug": slug, "name": name},
         )
         row = await agent_service.owned(session, user, installed.plugin_id)
+        bot = await user_service.get_user(session, user.workspace_id, installed.bot_user_id)
+        after.add(lambda: user_service.announce(user.workspace_id, bot))
 
     return AttachedOut(
         agent=await _out(row),

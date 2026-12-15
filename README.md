@@ -203,8 +203,8 @@ sequenceDiagram
   Agents also keep notes in plain words — remember, recall, forget — that the person they
   belong to (or an admin, for a conversation's) can read, reword and remove.
   ([ADR 0024](.torsor/architecture/decisions/0024-what-an-agent-remembers-is-somebodys.md))
-- **Bring your own** — any member connects an agent from their laptop under *My agents*:
-  Blob mints the token, the agent dials in from behind NAT, and it is theirs from the
+- **Bring your own** — any member connects an agent from their laptop under *My agents* by
+  pasting one command: the agent dials in from behind NAT, and it is theirs from the
   first mention. Admins can register one at an HTTPS address, or have Blob deploy one from
   a repository where the server allows it.
 

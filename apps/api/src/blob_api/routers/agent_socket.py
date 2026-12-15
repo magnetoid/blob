@@ -50,6 +50,9 @@ AUTH_DEADLINE_SEC = 10.0
 CLOSE_UNAUTHORIZED = 1008
 CLOSE_BAD_FRAME = 1003
 
+#: Why, where it is not the token: the bridge prints it, and a new token would not help.
+POLICY_REASON = "the workspace's app policy does not allow agents that dial in."
+
 
 @router.websocket("/ws/agent")
 async def agent_socket(websocket: WebSocket) -> None:
@@ -67,7 +70,7 @@ async def agent_socket(websocket: WebSocket) -> None:
     if not policy.may_connect_socket_agents:
         log.info("agent %s refused: workspace policy forbids socket agents", bot.slug)
         with contextlib.suppress(Exception):
-            await websocket.close(code=CLOSE_UNAUTHORIZED)
+            await websocket.close(code=CLOSE_UNAUTHORIZED, reason=POLICY_REASON)
         return
 
     async def send(payload: dict[str, Any]) -> None:

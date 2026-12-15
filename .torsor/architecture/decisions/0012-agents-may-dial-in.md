@@ -77,3 +77,27 @@ being refreshed stops existing.
   row, `assert_channel_access` runs against it, and private channels stay private with no
   new code. A socket adds a transport, never a capability — which is the same sentence
   0011 ends on, and it is still the test.
+
+## Addendum, 2026-12-15: one command to connect one
+
+"Connecting is registering" held on the server and not for the person, who got a token, a file
+to download and seven lines to paste. The page now hands over one line. It fetches a script from
+`GET /api/agents/connect` that finds a Python, makes an environment, writes the bridge and runs
+it (`tools/connect_script.py`).
+
+- **The route is public, as one exact pair in `PUBLIC_ROUTES`.** A terminal has no session. It serves the bridge, which is in a public repository, and this server's own address,
+  which comes from `PUBLIC_URL` and never from the request. The credentials are in the command,
+  handed to `sh` in its environment: an argument is there for anybody on the machine to list.
+- **The bridge checks the agent before it dials.** A connected bridge is what Blob shows as
+  "online", so one in front of an agent that is not running, or that refuses Blob's signature,
+  was an agent that looked fine and failed every question.
+- **It will use the signing secret the agent already has**, from a short list of files on that
+  machine. Both ends are the same person's and on the same computer; the secret proves to the
+  agent that a run came through their bridge, and goes to nobody else.
+- **1008 is a refusal, not a lost connection.** The socket is accepted before the token is
+  looked at, so the 401 branch the bridge had never ran: one laptop retried a removed agent's
+  token 198,715 times in three months, saying "connection lost".
+  A refusal that is the workspace's app policy says so in the close reason, because a new token
+  would not help; nobody without a good token is told.
+- **An older setup is never taken offline by the new check.** With no terminal attached, an agent
+  that answers the knock with a no is logged and connected anyway.
