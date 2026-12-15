@@ -7032,6 +7032,7 @@ export interface components {
             queueDepth: number;
             /** Redis */
             redis: boolean;
+            replyByEmail?: components["schemas"]["ReplyByEmailHealth"] | null;
             /** Storage */
             storage: string;
             /** Storagebytes */
@@ -8598,6 +8599,31 @@ export interface components {
         RenamePasskeyIn: {
             /** Name */
             name: string;
+        };
+        /**
+         * ReplyByEmailHealth
+         * @description Whether replies to away emails are being read (ADR 0044): the worker's last look at
+         *     the mailbox, and what became of this workspace's replies over the last day.
+         */
+        ReplyByEmailHealth: {
+            /** At */
+            at?: string | null;
+            /** Enabled */
+            enabled: boolean;
+            /** Error */
+            error?: string | null;
+            /** Ok */
+            ok?: boolean | null;
+            /**
+             * Posted
+             * @default 0
+             */
+            posted: number;
+            /**
+             * Refused
+             * @default 0
+             */
+            refused: number;
         };
         /** RepoInput */
         RepoInput: {
@@ -10251,6 +10277,7 @@ export type ReauthStateOut = components['schemas']['ReauthStateOut'];
 export type RecentErrorOut = components['schemas']['RecentErrorOut'];
 export type RemovedPasskeyOut = components['schemas']['RemovedPasskeyOut'];
 export type RenamePasskeyIn = components['schemas']['RenamePasskeyIn'];
+export type ReplyByEmailHealth = components['schemas']['ReplyByEmailHealth'];
 export type RepoInput = components['schemas']['RepoInput'];
 export type RepoPreviewOut = components['schemas']['RepoPreviewOut'];
 export type ResetLinkOut = components['schemas']['ResetLinkOut'];

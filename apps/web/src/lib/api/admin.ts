@@ -194,6 +194,16 @@ export interface AdminHealth {
     bytes: number | null;
     error: string | null;
   } | null;
+  /** Replies to away emails (ADR 0044): the worker's last look at the mailbox, and this
+   *  workspace's replies over the last day. */
+  replyByEmail?: {
+    enabled: boolean;
+    at: string | null;
+    ok: boolean | null;
+    error: string | null;
+    posted: number;
+    refused: number;
+  } | null;
 }
 
 /** One captured warning or error from the server, newest first in the list. */

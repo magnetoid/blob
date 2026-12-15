@@ -44,6 +44,7 @@ from .backup import run_backup
 from .deployments import sync_hosted_agents
 from .export import build_export as build_export_zip
 from .export import sweep_exports
+from .mail_replies import read_mail_replies
 from .notify import handle_notify
 from .reminders import fire_reminders
 from .retention import sweep_history, sweep_retention
@@ -314,6 +315,14 @@ async def away_mail(_ctx: dict[str, Any]) -> None:
         log.info("sent %d away email(s)", sent)
 
 
+async def mail_replies(_ctx: dict[str, Any]) -> None:
+    """Post the replies to Blob's away emails that reached its mailbox (ADR 0044). Returns
+    at once when no mailbox is configured."""
+    posted = await read_mail_replies()
+    if posted:
+        log.info("posted %d reply(ies) by email", posted)
+
+
 async def heartbeat(_ctx: dict[str, Any]) -> None:
     """Tell `/readyz` the worker is alive. Its own job rather than a side effect of
     another, so a quiet workspace with nothing to deliver still reads as up."""
@@ -422,6 +431,9 @@ class WorkerSettings:
         # :40 — a window is fifteen minutes at the shortest, so within the minute is on
         # time; the free second between reminders (:30) and calls (:45).
         cron(away_mail, second=40),  # type: ignore[arg-type]
+        # Replies by email (ADR 0044) at :25, a second nothing else uses. Registered always;
+        # with no IMAP_* settings the job returns before it touches anything.
+        cron(mail_replies, second=25),  # type: ignore[arg-type]
         # The nightly backup (M3 · B4), at :30 past the configured hour so it shares no
         # minute with the 4 a.m. sweeps. An hour of its own: arq's 300 s is for a job, and
         # a dump of a year of a busy workspace is not one.

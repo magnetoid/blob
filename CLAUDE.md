@@ -21,7 +21,7 @@ Read before changing the equivalent code: the traps list in
 FastAPI's 422 vs the client's 400, `isoformat()` precision, the partial display-name
 index, the asyncpg uuid codec, AG-UI's SCREAMING_SNAKE wire values, and the Coolify and
 firewall mistakes that took production down. `.torsor/architecture/decisions/` holds the
-forty-three ADRs; the principles below are their summary, not a substitute. 0043 is the
+forty-four ADRs; the principles below are their summary, not a substitute. 0043 is the
 design layer (shadcn's look, below) and 0013–0020,
 0022–0030 and 0040 are the agentic surface — chains, work channels, summaries and nudges, the MCP
 caller, whose an agent is, that Blob ships no agent of its own (0019), how an agent hands
@@ -405,6 +405,17 @@ unread once the person's window (`prefs.emailWhenAway`) has passed. "Unread" for
 inside an unfollowed thread is the channel's badge cleared since it arrived, because
 reading such a thread records nothing. The unsubscribe token's key is derived for that
 purpose alone — never sign a new kind of token with the raw `SESSION_SECRET` beside it.
+
+**Reply by email** (`services/mail_replies.py`, `jobs/mail_replies.py`, `lib/imap.py`,
+`lib/mail_reply_text.py`, ADR 0044) is on only with `IMAP_*` set. Then an away email is one
+per conversation (five a window, the rest one digest) and its own `Message-ID` carries a
+reply token — its own key derivation, one person, one channel, a thread or none, seven
+days. The worker reads only headers for every new mail and never fetches, flags or answers
+one without a token: on Hadley the mailbox is also a person's. `receive` re-checks
+everything the app would (and two-step accounts get no token at all), stores files only
+after access passes, and posts through `messages.send` + `announce` with the hashed inbound
+`Message-ID` as `client_msg_id` and as the `mail_replies` ledger key, so a mailbox read
+twice posts once. Nothing in `lib/imap.py` may change a mail it was not told to.
 
 **Drafts follow their author** (`lib/drafts.ts`, `lib/draftSync.ts`, `routers/drafts.py`,
 ADR 0037). The composer is drawn from the store's draft map, so a remote copy must never
