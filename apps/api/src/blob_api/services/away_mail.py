@@ -95,6 +95,9 @@ class Person:
     timezone: str
     prefs: dict[str, Any]
     workspace_name: str
+    #: Two-step sign-in on (ADR 0032): no reply token is minted for them (ADR 0044),
+    #: since a mailbox alone must not let somebody post as them.
+    two_step: bool = False
 
 
 async def due(session: AsyncSession, now: datetime) -> list[Person]:
@@ -104,11 +107,13 @@ async def due(session: AsyncSession, now: datetime) -> list[Person]:
             text(
                 """
                 SELECT u.id, u.email, u.display_name, u.timezone, u.prefs,
-                       w.name AS workspace_name
+                       w.name AS workspace_name,
+                       coalesce(po.two_step, false) AS two_step
                   FROM (SELECT user_id, min(queued_at) AS oldest
                           FROM notification_mail GROUP BY user_id) q
                   JOIN users u ON u.id = q.user_id
                   JOIN workspaces w ON w.id = u.workspace_id
+                  LEFT JOIN passkey_owners po ON po.email = u.email
                  WHERE u.deactivated_at IS NULL
                    AND q.oldest <= cast(:now AS timestamptz) - CASE
                          coalesce(u.prefs->>'emailWhenAway', :default)
@@ -130,6 +135,7 @@ async def due(session: AsyncSession, now: datetime) -> list[Person]:
             timezone=row.timezone or "UTC",
             prefs=dict(row.prefs or {}),
             workspace_name=row.workspace_name,
+            two_step=bool(row.two_step),
         )
         for row in rows
     ]
@@ -220,19 +226,102 @@ class Email:
     subject: str
     body: str
     headers: dict[str, str]
+    #: Set on an email that can be answered (ADR 0044): its own Message-ID, carrying the
+    #: reply token, and where the answer goes.
+    message_id: str | None = None
+    reply_to: str | None = None
 
 
-def compose(person: Person, items: Sequence[Any]) -> Email:
-    """One email for everything that waited, in plain text like every mail Blob sends."""
+#: How many answerable emails one person gets in one window; anything beyond goes in one
+#: ordinary digest. The sending server's reputation is worth more than a sixth email.
+REPLYABLE_PER_WINDOW = 5
+
+#: Where answering by email is pointed at, in the email itself.
+REPLY_LINE = "Reply to this email to answer in Blob."
+ANSWER_IN_BLOB = "Open Blob to answer these."
+
+
+@dataclass(slots=True)
+class Conversation:
+    """What waited in one place, and where an answer to it would go."""
+
+    channel_id: str
+    #: The thread an answer goes in: the thread's root, or for a mention at the top of a
+    #: channel, the newest such mention, so the answer sits under what asked. None for a
+    #: direct message, where an answer is simply the next message.
+    reply_root_id: str | None
+    items: list[Any]
+
+
+def group(items: Sequence[Any]) -> list[Conversation]:
+    """What waited, by the conversation an answer would go to, oldest first."""
+    by_key: dict[str, list[Any]] = {}
+    for item in items:
+        key = str(item.thread_root_id or item.channel_id)
+        if item.thread_root_id is None and item.channel_kind not in ("dm", "group_dm"):
+            key = f"channel:{item.channel_id}"
+        by_key.setdefault(key, []).append(item)
+    conversations: list[Conversation] = []
+    for grouped in by_key.values():
+        first = grouped[0]
+        if first.thread_root_id is not None:
+            root: str | None = str(first.thread_root_id)
+        elif first.channel_kind in ("dm", "group_dm"):
+            root = None
+        else:
+            root = str(grouped[-1].message_id)
+        conversations.append(Conversation(str(first.channel_id), root, list(grouped)))
+    return conversations
+
+
+def compose_all(person: Person, items: Sequence[Any], *, now: datetime) -> list[Email]:
+    """The window's emails when replies by email are on: one per conversation, each with
+    its own reply token, up to `REPLYABLE_PER_WINDOW`; the rest in one ordinary digest.
+    Somebody with two-step sign-in gets today's single digest and no token."""
+    from .mail_replies import message_id_for, reply_token
+
+    if person.two_step:
+        return [compose(person, items)]
+    conversations = group(items)
+    emails: list[Email] = []
+    for conversation in conversations[:REPLYABLE_PER_WINDOW]:
+        token = reply_token(
+            person.user_id, conversation.channel_id, conversation.reply_root_id, now=now
+        )
+        email = compose(person, conversation.items, replyable=True)
+        email.message_id = message_id_for(token)
+        email.reply_to = settings.reply_to_address
+        emails.append(email)
+    rest = [item for c in conversations[REPLYABLE_PER_WINDOW:] for item in c.items]
+    if rest:
+        emails.append(compose(person, rest, answer_in_blob=True))
+    return emails
+
+
+def compose(
+    person: Person,
+    items: Sequence[Any],
+    *,
+    replyable: bool = False,
+    answer_in_blob: bool = False,
+) -> Email:
+    """One email for everything that waited, in plain text like every mail Blob sends.
+    `replyable`: one conversation's, answerable by email (ADR 0044) — it opens with the
+    marker line the reply is cut at. `answer_in_blob`: the overflow digest beside those."""
+    from ..lib.mail_reply_text import MARKER
+
     base = settings.PUBLIC_URL.rstrip("/")
     zone = _zone(person.timezone)
     first = items[0]
     if len(items) == 1:
         subject = _subject_for(first)
+    elif replyable:
+        subject = _subject_for_many(items)
     else:
         subject = f"{len(items)} messages waiting for you in {person.workspace_name}"
 
-    lines = [f"Hi {person.display_name},", "", f"While you were away, in {person.workspace_name}:"]
+    lines = [MARKER, ""] if replyable else []
+    lines += [f"Hi {person.display_name},", "", f"While you were away, in {person.workspace_name}:"]
     for item in items[:LISTED]:
         at = item.created_at.astimezone(zone).strftime("%H:%M")
         lines += ["", f"{item.author_name or 'Someone'}, {_where(item)} at {at}"]
@@ -241,6 +330,11 @@ def compose(person: Person, items: Sequence[Any]) -> Email:
     if len(items) > LISTED:
         more = len(items) - LISTED
         lines += ["", f"And {more} more: {base}/activity"]
+
+    if replyable:
+        lines += ["", REPLY_LINE]
+    if answer_in_blob:
+        lines += ["", ANSWER_IN_BLOB]
 
     cadence = "once an hour" if _window_of(person) == "hourly" else "once every 15 minutes"
     token = unsubscribe_token(person.user_id)
@@ -277,6 +371,18 @@ def _subject_for(item: Any) -> str:
     if item.reason == "group":
         return f"{who} mentioned a group you are in, in {where}"
     return f"{who} mentioned you in {where}"
+
+
+def _subject_for_many(items: Sequence[Any]) -> str:
+    """One conversation's several messages, named as the conversation."""
+    first = items[0]
+    count = len(items)
+    if first.thread_root_id is not None:
+        return f"{count} replies in a thread in {_room(first)}"
+    authors = {item.author_name for item in items}
+    if first.channel_kind == "dm" and len(authors) == 1:
+        return f"{count} messages from {first.author_name or 'someone'}"
+    return f"{count} messages in {_room(first)}"
 
 
 def _room(item: Any) -> str:
@@ -392,19 +498,25 @@ async def turn_off(session: AsyncSession, user_id: str) -> None:
 
 
 __all__ = [
+    "ANSWER_IN_BLOB",
     "BATCH",
     "DEFAULT",
     "KEEP",
     "LISTED",
     "MAILED_REASONS",
+    "REPLYABLE_PER_WINDOW",
+    "REPLY_LINE",
     "WINDOWS",
+    "Conversation",
     "Email",
     "EmailWhenAway",
     "Person",
     "clear",
     "compose",
+    "compose_all",
     "due",
     "expire",
+    "group",
     "queue",
     "read_unsubscribe_token",
     "recipient_of",

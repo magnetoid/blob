@@ -22,8 +22,9 @@ from blob_api.db.engine import SessionFactory
 from blob_api.jobs import away_mail as away_mail_job
 from blob_api.jobs.notify import handle_notify
 from blob_api.lib import mail
+from blob_api.lib.mail_reply_text import MARKER
 from blob_api.lib.redis import redis
-from blob_api.services import away_mail
+from blob_api.services import away_mail, mail_replies
 
 from .helpers import Client, invite_and_sign_up, send_message, sign_up
 
@@ -41,8 +42,14 @@ async def people(client: Client, monkeypatch: pytest.MonkeyPatch) -> dict[str, A
 
     state: dict[str, Any] = {"ana": ana, "bo": bo, "general": general, "sent": [], "here": set()}
 
-    async def record(to: str, subject: str, body: str, *, headers: Any = None) -> bool:
-        state["sent"].append({"to": to, "subject": subject, "body": body, "headers": headers})
+    async def record(
+        to: str, subject: str, body: str, *, headers: Any = None, **extra: Any
+    ) -> bool:
+        if state.get("refuse_after") is not None and len(state["sent"]) >= state["refuse_after"]:
+            return False
+        state["sent"].append(
+            {"to": to, "subject": subject, "body": body, "headers": headers, **extra}
+        )
         return not state.get("refuse")
 
     async def presence_of(user_ids: list[str]) -> dict[str, str]:
@@ -317,3 +324,122 @@ class TestEveryMessage:
         url = "<https://blob.example.com/api/mail/unsubscribe?t=" + "x" * 160 + ">"
         await mail.send_mail("a@example.com", "Hi", "Body", headers={"List-Unsubscribe": url})
         assert f"List-Unsubscribe: {url}".encode() in seen[0]
+
+
+@pytest.fixture
+def replies_on(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Reply by email (ADR 0044) configured."""
+    monkeypatch.setattr(settings, "IMAP_HOST", "imap.example.com")
+    monkeypatch.setattr(settings, "IMAP_USER", "chat@example.com")
+    monkeypatch.setattr(settings, "IMAP_PASS", "secret")
+    monkeypatch.setattr(settings, "MAIL_FROM", "Blob <chat@example.com>")
+    monkeypatch.setattr(settings, "MAIL_REPLY_TO", None)
+
+
+class TestAnswerable:
+    async def test_off_still_one_digest_with_no_token(self, people: dict[str, Any]) -> None:
+        await say(people["bo"], await dm_with(people), "are you around?")
+        await say(people["bo"], people["general"], "@Ana Away the numbers?")
+        assert await tick() == 1
+        (email,) = people["sent"]
+        assert "message_id" not in email and "reply_to" not in email
+        assert away_mail.REPLY_LINE not in email["body"]
+
+    async def test_on_one_email_per_conversation_with_token_and_reply_to(
+        self, people: dict[str, Any], replies_on: None
+    ) -> None:
+        dm = await dm_with(people)
+        await say(people["bo"], dm, "are you around?")
+        await say(people["bo"], dm, "it's about Friday")
+        await say(people["bo"], people["general"], "@Ana Away the numbers?")
+
+        assert await tick() == 2
+
+        dm_mail, channel_mail = people["sent"]
+        assert dm_mail["subject"] == "2 messages from Bo Busy"
+        assert channel_mail["subject"] == "Bo Busy mentioned you in #general"
+        for email in (dm_mail, channel_mail):
+            assert email["body"].startswith(MARKER)
+            assert away_mail.REPLY_LINE in email["body"]
+            assert email["reply_to"] == "chat@example.com"
+            assert email["message_id"].startswith("<blob-reply.")
+        dm_target = mail_replies.read_reply_token(_token(dm_mail))
+        assert dm_target is not None
+        assert (dm_target.user_id, dm_target.channel_id, dm_target.thread_root_id) == (
+            people["ana"].user_id,
+            dm,
+            None,
+        )
+
+    async def test_channel_mention_token_targets_newest_mention(
+        self, people: dict[str, Any], replies_on: None
+    ) -> None:
+        await say(people["bo"], people["general"], "@Ana Away first")
+        newest = await say(people["bo"], people["general"], "@Ana Away second")
+        await tick()
+        (email,) = people["sent"]
+        target = mail_replies.read_reply_token(_token(email))
+        assert target is not None and target.thread_root_id == newest
+
+    async def test_a_thread_reply_targets_its_thread(
+        self, people: dict[str, Any], replies_on: None
+    ) -> None:
+        root = await say(people["bo"], people["general"], "plan for Friday")
+        await say(people["ana"], people["general"], "I'll take it", threadRootId=root)
+        await say(people["bo"], people["general"], "thanks!", threadRootId=root)
+        await tick()
+        (email,) = people["sent"]
+        target = mail_replies.read_reply_token(_token(email))
+        assert target is not None and target.thread_root_id == root
+
+    async def test_more_than_five_conversations_rest_in_one_digest(
+        self, people: dict[str, Any], replies_on: None
+    ) -> None:
+        for n in range(7):
+            made = await people["bo"].post(
+                "/api/channels",
+                {"name": f"room-{n}", "kind": "public", "memberIds": [people["ana"].user_id]},
+            )
+            assert made.status == 200, made.body
+            await say(people["bo"], made.body["channel"]["id"], f"@Ana Away question {n}")
+
+        assert await tick() == 6
+
+        answerable = [e for e in people["sent"] if e.get("message_id")]
+        assert len(answerable) == away_mail.REPLYABLE_PER_WINDOW
+        (digest,) = [e for e in people["sent"] if not e.get("message_id")]
+        assert away_mail.ANSWER_IN_BLOB in digest["body"]
+        assert "question 5" in digest["body"] and "question 6" in digest["body"]
+
+    async def test_two_step_account_gets_digest_without_token(
+        self, people: dict[str, Any], replies_on: None
+    ) -> None:
+        async with SessionFactory() as session, session.begin():
+            await session.execute(
+                text(
+                    "INSERT INTO passkey_owners (email, user_handle, two_step)"
+                    " VALUES ('ana.away@example.com', '\\x01', true)"
+                )
+            )
+        await say(people["bo"], await dm_with(people), "are you around?")
+        await say(people["bo"], people["general"], "@Ana Away the numbers?")
+        assert await tick() == 1
+        (email,) = people["sent"]
+        assert "message_id" not in email
+        assert not email["body"].startswith(MARKER)
+
+    async def test_failed_second_send_pauses_and_keeps_queue(
+        self, people: dict[str, Any], replies_on: None
+    ) -> None:
+        await say(people["bo"], await dm_with(people), "are you around?")
+        await say(people["bo"], people["general"], "@Ana Away the numbers?")
+        people["refuse_after"] = 1
+
+        assert await tick() == 1
+
+        assert await redis.get(away_mail_job.PAUSE_KEY)
+        assert len(await held_for(people["ana"].user_id)) == 2
+
+
+def _token(email: dict[str, Any]) -> str:
+    return str(email["message_id"]).removeprefix("<blob-reply.").split("@", 1)[0]
