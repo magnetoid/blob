@@ -6,7 +6,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect } from 'vitest';
-import type { Rgb } from '../lib/color.ts';
+import { parseColor, type Rgb } from '../lib/color.ts';
 
 export const STYLES = new URL('.', import.meta.url).pathname;
 
@@ -77,6 +77,24 @@ export function find(rules: Rule[], prelude: string): Rule {
   const found = rules.filter((rule) => rule.prelude === normalise(prelude));
   expect(found, `exactly one \`${prelude}\` block`).toHaveLength(1);
   return found[0]!;
+}
+
+/**
+ * What `palette` declares `name` as, through one `var(--other)` declared in the same block —
+ * which is how `--sidebar-primary` follows `--primary`. Empty when either is missing.
+ */
+export function resolve(palette: Rule, name: string): string {
+  const value = palette.declarations.get(name) ?? '';
+  const other = /^var\((--[\w-]+)\)$/.exec(value)?.[1];
+  return other ? (palette.declarations.get(other) ?? '') : value;
+}
+
+/** The colour `palette` gives `name`, through one `var()` (`resolve`); a test fails without one. */
+export function colourOf(palette: Rule, name: string, label = name): Rgb {
+  const value = resolve(palette, name);
+  const parsed = parseColor(value);
+  expect(parsed, `${label} parses (${value || 'nothing declared'})`).not.toBeNull();
+  return parsed!;
 }
 
 export const LIGHT = ':root';

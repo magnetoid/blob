@@ -7,8 +7,8 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { contrastRatio, parseColor, type Rgb } from '../lib/color.ts';
-import { GROUND_MUTED_SHARE, mix, palettes, STYLES } from './testColours.ts';
+import { contrastRatio, type Rgb } from '../lib/color.ts';
+import { colourOf, GROUND_MUTED_SHARE, mix, palettes, resolve, STYLES } from './testColours.ts';
 
 const tokensCss = readFileSync(join(STYLES, 'tokens.css'), 'utf8');
 const tokensCode = tokensCss.replace(/\/\*[\s\S]*?\*\//g, '');
@@ -22,12 +22,10 @@ function declaration(name: string): string {
 
 type Mode = 'light' | 'dark';
 
+/** The colour theme.css gives `name` in `mode`, through one `var()`. */
 function colour(name: string, mode: Mode): Rgb {
   const { light, darkByOs } = palettes('theme.css');
-  const value = (mode === 'light' ? light : darkByOs).declarations.get(name) ?? '';
-  const parsed = parseColor(value);
-  expect(parsed, `${mode} ${name} parses`).not.toBeNull();
-  return parsed!;
+  return colourOf(mode === 'light' ? light : darkByOs, name, `${mode} ${name}`);
 }
 
 describe('styles/tokens.css — the ground', () => {
@@ -62,15 +60,22 @@ describe('styles/tokens.css — the ground', () => {
     expect(contrastRatio(text, colour('--sidebar', mode))).toBeGreaterThanOrEqual(4.5);
   });
 
-  it('gives dark the same brand on the ground as on the page', () => {
-    const { darkByOs, darkByChoice } = palettes('theme.css');
-    for (const palette of [darkByOs, darkByChoice]) {
-      expect(palette.declarations.get('--sidebar-primary')).toBe(
-        palette.declarations.get('--primary'),
-      );
-      expect(palette.declarations.get('--sidebar-primary-foreground')).toBe(
-        palette.declarations.get('--primary-foreground'),
-      );
+  it('gives the ground the same brand as the page, light and dark', () => {
+    // A `var()`, not a copy: a theme that sets only `--primary` keeps its brand on the
+    // ground too, and one that sets `--sidebar-primary` itself still wins (inline style).
+    const { light, darkByOs, darkByChoice } = palettes('theme.css');
+    for (const [block, palette] of [
+      ['light', light],
+      ['dark (OS)', darkByOs],
+      ['dark (chosen)', darkByChoice],
+    ] as const) {
+      for (const [name, page] of [
+        ['--sidebar-primary', '--primary'],
+        ['--sidebar-primary-foreground', '--primary-foreground'],
+      ] as const) {
+        expect(palette.declarations.get(name), `${block} ${name}`).toBe(`var(${page})`);
+        expect(resolve(palette, name), `${block} ${name}`).toBe(palette.declarations.get(page));
+      }
     }
   });
 });

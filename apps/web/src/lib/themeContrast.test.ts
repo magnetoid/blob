@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { contrastRatio, themeContrastIssues } from './themeContrast.ts';
+import { contrastRatio, themeContrastIssues, themePalette } from './themeContrast.ts';
 
 describe('theme contrast', () => {
   it('uses the WCAG relative-luminance ratio', () => {
@@ -150,5 +150,66 @@ describe('theme contrast', () => {
     it('does not read a sidebar it was given only half of', () => {
       expect(themeContrastIssues({ '--sidebar-primary': '#cccccc' })).toEqual([]);
     });
+
+    it('falls back to --primary’s pair where the sidebar’s brand is unset, as theme.css does', () => {
+      // `--sidebar-primary` is `var(--primary)` by default, so a theme that sets only
+      // `--primary` wears it on the sidebar, and is judged by it there.
+      const issues = themeContrastIssues({
+        '--sidebar': '#ffffff',
+        '--primary': '#cccccc',
+        '--primary-foreground': '#ffffff',
+      });
+      expect(issues).toContainEqual(
+        expect.stringMatching(/^The sidebar’s badge colour is hard to see on the sidebar \(/),
+      );
+      expect(issues).toContainEqual(
+        expect.stringMatching(/^The selected channel’s colour is hard to read on its own/),
+      );
+      expect(issues).toContainEqual(
+        expect.stringMatching(/^Text on the sidebar’s badges is hard to read \(/),
+      );
+    });
+
+    it('judges the sidebar’s own brand where a theme sets it, not --primary', () => {
+      expect(
+        themeContrastIssues({
+          '--sidebar': '#ffffff',
+          '--primary': '#cccccc',
+          '--primary-foreground': '#ffffff',
+          '--sidebar-primary': '#0b4f2f',
+          '--sidebar-primary-foreground': '#ffffff',
+        }).filter((issue) => /sidebar|selected/i.test(issue)),
+      ).toEqual([]);
+    });
+  });
+});
+
+describe('the palette the theme editor checks', () => {
+  const base = {
+    '--primary': '#171717',
+    '--primary-foreground': '#fafafa',
+    '--sidebar-primary': '#171717',
+    '--sidebar-primary-foreground': '#fafafa',
+  };
+
+  it('is the base where the theme sets nothing', () => {
+    expect(themePalette(base, {})).toEqual(base);
+  });
+
+  it('lets the sidebar’s brand follow an edited --primary, as the page does', () => {
+    expect(themePalette(base, { '--primary': '#7a4f22' })).toMatchObject({
+      '--primary': '#7a4f22',
+      '--sidebar-primary': '#7a4f22',
+      '--sidebar-primary-foreground': '#fafafa',
+    });
+    expect(themePalette(base, { '--primary-foreground': '#ffffff' })).toMatchObject({
+      '--sidebar-primary-foreground': '#ffffff',
+    });
+  });
+
+  it('keeps the sidebar’s brand where the theme sets it', () => {
+    expect(
+      themePalette(base, { '--primary': '#7a4f22', '--sidebar-primary': '#14508c' }),
+    ).toMatchObject({ '--primary': '#7a4f22', '--sidebar-primary': '#14508c' });
   });
 });

@@ -91,6 +91,39 @@ const SHAPE_PAIRS: ContrastPair[] = [
 const GROUND_MUTED_SHARE = 0.6;
 const GROUND_SELECTED_SHARE = 0.13;
 
+/**
+ * The two names theme.css defaults to another's (`--sidebar-primary: var(--primary)`): a
+ * palette that leaves one unset draws it in what it follows.
+ */
+const FOLLOWS: Record<string, string> = {
+  '--sidebar-primary': '--primary',
+  '--sidebar-primary-foreground': '--primary-foreground',
+};
+
+/** What a palette draws `name` in: its own value, else, for a follower, its leader's. */
+function valueOf(tokens: Record<string, string>, name: string): string | undefined {
+  const leader = FOLLOWS[name];
+  return tokens[name] || (leader && tokens[leader]) || undefined;
+}
+
+/**
+ * The palette a theme draws with, as the editor builds it: the theme's own values over
+ * `base`, the built-in ones read off the page. A follower the theme leaves unset takes the
+ * theme's value of its leader when the theme sets that, since the base's copy was read
+ * while it followed the base's.
+ */
+export function themePalette(
+  base: Record<string, string>,
+  tokens: Record<string, string>,
+): Record<string, string> {
+  const palette = { ...base, ...tokens };
+  for (const [name, leader] of Object.entries(FOLLOWS)) {
+    const followed = tokens[leader];
+    if (!tokens[name] && followed) palette[name] = followed;
+  }
+  return palette;
+}
+
 /** `front` at `share` over `back`, as `color-mix(in srgb, front share, back)` draws it. */
 function mix(front: Rgb, back: Rgb, share: number): Rgb {
   return {
@@ -119,8 +152,8 @@ function issue(pair: ContrastPair, ratio: number): string {
 
 export function themeContrastIssues(tokens: Record<string, string>): string[] {
   const issues = [...PAIRS, ...SHAPE_PAIRS].flatMap((pair) => {
-    const foreground = tokens[pair.foreground];
-    const background = tokens[pair.background];
+    const foreground = valueOf(tokens, pair.foreground);
+    const background = valueOf(tokens, pair.background);
     if (!foreground || !background) return [];
     const ratio = contrastRatio(foreground, background);
     return ratio < pair.minimum ? [issue(pair, ratio)] : [];
@@ -136,7 +169,7 @@ export function themeContrastIssues(tokens: Record<string, string>): string[] {
       );
     }
   }
-  const brand = parseColor(tokens['--sidebar-primary'] ?? '');
+  const brand = parseColor(valueOf(tokens, '--sidebar-primary') ?? '');
   if (sidebar && brand) {
     const ratio = rgbContrast(brand, mix(brand, sidebar, GROUND_SELECTED_SHARE));
     if (ratio < 4.5) {

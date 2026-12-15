@@ -29,7 +29,8 @@ THEME_CSS = Path(__file__).resolve().parents[3] / "apps" / "web" / "src" / "styl
 #: `oklch(0.54 0 0)`, not b0's 0.556, and light `--destructive` is `oklch(0.54 0.22 27.3)`
 #: (`#d00114`), not b0's 0.577 0.245 27.325 (see the note at the top of theme.css). b0's dark
 #: borders are translucent white, which is a line and not text, and nothing here reads
-#: them.
+#: them. `--sidebar-primary` and its foreground are not here: theme.css makes them
+#: `var(--primary)` and `var(--primary-foreground)`, and `_palette` follows them (`FOLLOWS`).
 B0_LIGHT_HEX = {
     "--background": "#ffffff",
     "--foreground": "#0a0a0a",
@@ -48,8 +49,6 @@ B0_LIGHT_HEX = {
     "--destructive": "#d00114",
     "--sidebar": "#fafafa",
     "--sidebar-foreground": "#0a0a0a",
-    "--sidebar-primary": "#171717",
-    "--sidebar-primary-foreground": "#fafafa",
     "--sidebar-accent": "#f5f5f5",
     "--sidebar-accent-foreground": "#171717",
 }
@@ -71,10 +70,16 @@ B0_DARK_HEX = {
     "--destructive": "#ff6467",
     "--sidebar": "#171717",
     "--sidebar-foreground": "#fafafa",
-    "--sidebar-primary": "#e5e5e5",
-    "--sidebar-primary-foreground": "#171717",
     "--sidebar-accent": "#262626",
     "--sidebar-accent-foreground": "#fafafa",
+}
+
+#: The names theme.css defaults to another's, as (name, what it follows): a palette that
+#: leaves one unset draws it in what it follows, so a preset that sets `--primary` and not
+#: `--sidebar-primary` wears, and is judged by, its `--primary` on the sidebar.
+FOLLOWS = {
+    "--sidebar-primary": "--primary",
+    "--sidebar-primary-foreground": "--primary-foreground",
 }
 
 #: What has to be readable, as (text, what it sits on). WCAG AA for body text: 4.5.
@@ -136,6 +141,14 @@ DESTRUCTIVE_TINTS = [
     (0.09, "--card"),
     (0.08, "--muted"),
 ]
+
+
+def _palette(preset: dict) -> dict[str, str]:
+    """What a preset draws with: its own colours, b0 for its mode under them, followers followed."""
+    palette = {**(B0_LIGHT_HEX if preset["mode"] == "light" else B0_DARK_HEX), **preset["tokens"]}
+    for name, followed in FOLLOWS.items():
+        palette.setdefault(name, palette[followed])
+    return palette
 
 
 def _mix(colour: str, ground: str, share: float) -> str:
@@ -255,8 +268,9 @@ def test_every_colour_the_client_declares_is_themeable() -> None:
 
 @pytest.mark.parametrize("preset", PRESETS, ids=lambda preset: preset["slug"])
 def test_every_preset_is_readable(preset: dict) -> None:
-    # A name a preset does not set falls back to b0 for its side, as it does on screen.
-    palette = {**(B0_LIGHT_HEX if preset["mode"] == "light" else B0_DARK_HEX), **preset["tokens"]}
+    # A name a preset does not set falls back to b0 for its side, as it does on screen, and
+    # the sidebar's brand to the preset's own `--primary` pair (`FOLLOWS`).
+    palette = _palette(preset)
     low = {
         f"{text} on {ground}": round(_contrast(palette[text], palette[ground]), 2)
         for text, ground in READABLE_PAIRS
@@ -267,7 +281,7 @@ def test_every_preset_is_readable(preset: dict) -> None:
 
 @pytest.mark.parametrize("preset", PRESETS, ids=lambda preset: preset["slug"])
 def test_every_preset_reads_on_its_own_red(preset: dict) -> None:
-    palette = {**(B0_LIGHT_HEX if preset["mode"] == "light" else B0_DARK_HEX), **preset["tokens"]}
+    palette = _palette(preset)
     red = palette["--destructive"]
     low = {
         f"--destructive on {round(share * 100)}% of itself over {ground}": round(ratio, 2)
@@ -374,7 +388,7 @@ async def test_saving_a_theme_is_audited(team: dict) -> None:
 
 @pytest.mark.parametrize("preset", PRESETS, ids=lambda preset: preset["slug"])
 def test_every_preset_reads_on_its_ground(preset: dict) -> None:
-    palette = {**(B0_LIGHT_HEX if preset["mode"] == "light" else B0_DARK_HEX), **preset["tokens"]}
+    palette = _palette(preset)
     slug = preset["slug"]
     sidebar = palette["--sidebar"]
     muted = _mix(palette["--sidebar-foreground"], sidebar, GROUND_MUTED_SHARE)

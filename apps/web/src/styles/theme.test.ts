@@ -14,6 +14,7 @@ import { describe, expect, it } from 'vitest';
 import { contrastRatio, parseColor, toHex, type Rgb } from '../lib/color.ts';
 import { B0_HEX } from '../lib/theme.ts';
 import {
+  colourOf,
   DARK_CHOSEN,
   DARK_MEDIA,
   DARK_UNCHOSEN,
@@ -25,6 +26,7 @@ import {
   normalise,
   palettes,
   parse,
+  resolve,
   STYLES,
   type Rule,
 } from './testColours.ts';
@@ -34,11 +36,15 @@ import {
  * departures for WCAG AA, and Blob does not ship a colour nobody can read: light
  * `--muted-foreground` (b0's `oklch(0.556 0 0)` is 4.35:1 on its own `--muted`) and light
  * `--destructive` (b0's `oklch(0.577 0.245 27.325)` is 4.13:1 on the 8% destructive tint
- * Blob's pills and badges are drawn on). The third is dark `--sidebar-primary` and its
- * foreground: b0 gives the sidebar its own blue (`oklch(0.488 0.243 264.376)`), but the
- * ground now draws its brand accents (the mention badge, the selected row's mark) with
- * `--sidebar-primary`, and the default dark theme's badge would turn blue beside a page
- * whose `--primary` is not. They are dark `--primary` and `--primary-foreground`.
+ * Blob's pills and badges are drawn on).
+ *
+ * The third is structural: the sidebar's brand follows the page's in both modes, so
+ * `--sidebar-primary` and its foreground are `var(--primary)` and `var(--primary-foreground)`.
+ * b0 writes literals there — equal to `--primary`'s pair in light, its own blue
+ * (`oklch(0.488 0.243 264.376)`) with white on it in dark. The ground draws its brand (the
+ * selected channel, the mention badge, the workspace tile) with `--sidebar-primary`, so a
+ * literal would turn the default dark ground's badge blue beside a page whose brand is not,
+ * and would leave a theme that sets only `--primary` without its brand on the ground.
  */
 const B0: Record<string, [light: string, dark: string | null]> = {
   '--background': ['oklch(1 0 0)', 'oklch(0.145 0 0)'],
@@ -67,8 +73,9 @@ const B0: Record<string, [light: string, dark: string | null]> = {
   '--radius': ['0.625rem', null],
   '--sidebar': ['oklch(0.985 0 0)', 'oklch(0.205 0 0)'],
   '--sidebar-foreground': ['oklch(0.145 0 0)', 'oklch(0.985 0 0)'],
-  '--sidebar-primary': ['oklch(0.205 0 0)', 'oklch(0.922 0 0)'],
-  '--sidebar-primary-foreground': ['oklch(0.985 0 0)', 'oklch(0.205 0 0)'],
+  // Follows the page's brand, light and dark (the note above).
+  '--sidebar-primary': ['var(--primary)', 'var(--primary)'],
+  '--sidebar-primary-foreground': ['var(--primary-foreground)', 'var(--primary-foreground)'],
   '--sidebar-accent': ['oklch(0.97 0 0)', 'oklch(0.269 0 0)'],
   '--sidebar-accent-foreground': ['oklch(0.205 0 0)', 'oklch(0.985 0 0)'],
   '--sidebar-border': ['oklch(0.922 0 0)', 'oklch(1 0 0 / 10%)'],
@@ -120,11 +127,7 @@ describe('styles/theme.css — preset b0', () => {
       ['light', light],
       ['dark', darkByOs],
     ] as const) {
-      const colour = (name: string) => {
-        const parsed = parseColor(palette.declarations.get(name) ?? '');
-        expect(parsed, `${mode} ${name} parses`).not.toBeNull();
-        return parsed!;
-      };
+      const colour = (name: string) => colourOf(palette, name, `${mode} ${name}`);
       for (const ground of ['--muted', '--background', '--card', '--accent']) {
         const ratio = contrastRatio(colour('--muted-foreground'), colour(ground));
         expect(ratio, `${mode} --muted-foreground on ${ground}`).toBeGreaterThanOrEqual(4.5);
@@ -142,11 +145,8 @@ describe('styles/theme.css — preset b0', () => {
       ['light', light],
       ['dark', darkByOs],
     ] as const) {
-      const colour = (name: string) => {
-        const parsed = parseColor(palette.declarations.get(name) ?? '');
-        expect(parsed, `${mode} ${name} parses`).not.toBeNull();
-        return parsed!;
-      };
+      // `--sidebar-primary` is `var(--primary)`: `colourOf` reads through it.
+      const colour = (name: string) => colourOf(palette, name, `${mode} ${name}`);
       const sidebar = colour('--sidebar');
       const secondary = mix(colour('--sidebar-foreground'), sidebar, GROUND_MUTED_SHARE);
       expect(
@@ -172,11 +172,7 @@ describe('styles/theme.css — preset b0', () => {
       ['light', light],
       ['dark', darkByOs],
     ] as const) {
-      const colour = (name: string) => {
-        const parsed = parseColor(palette.declarations.get(name) ?? '');
-        expect(parsed, `${mode} ${name} parses`).not.toBeNull();
-        return parsed!;
-      };
+      const colour = (name: string) => colourOf(palette, name, `${mode} ${name}`);
       const red = colour('--destructive');
       for (const ground of ['--background', '--card', '--muted', '--accent']) {
         expect(
@@ -218,7 +214,7 @@ describe('lib/theme.ts — b0 as hex', () => {
       ['dark', darkByOs],
     ] as const) {
       for (const [name, hex] of Object.entries(B0_HEX[mode])) {
-        expect(toHex(palette.declarations.get(name) ?? ''), `${mode} ${name}`).toBe(hex);
+        expect(toHex(resolve(palette, name)), `${mode} ${name}`).toBe(hex);
       }
     }
   });
