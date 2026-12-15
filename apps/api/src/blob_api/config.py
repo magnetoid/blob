@@ -70,8 +70,9 @@ class Settings(BaseSettings):
     IMAP_USER: str | None = None
     IMAP_PASS: str | None = None
     IMAP_FOLDER: str = "INBOX"
-    #: Delete Blob's handled replies rather than only marking them read. Leave off when a
-    #: person also reads the mailbox.
+    #: Delete Blob's handled replies rather than only marking them read: removed at once
+    #: where the server offers UID EXPUNGE (UIDPLUS), otherwise flagged deleted for the next
+    #: expunge. Never a folder-wide EXPUNGE, which would take other flagged mail with it.
     IMAP_DELETE_HANDLED: bool = False
 
     #: How many proxies append to `X-Forwarded-For` *after* the one that names the real

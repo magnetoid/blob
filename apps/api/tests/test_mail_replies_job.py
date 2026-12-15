@@ -256,3 +256,74 @@ def test_starttls_required_when_not_secure(monkeypatch: pytest.MonkeyPatch) -> N
     monkeypatch.setattr(imaplib, "IMAP4", Plain)
     with pytest.raises(imap.MailboxError, match="STARTTLS"):
         imap.open_mailbox()
+
+
+class FakeClient:
+    """`imaplib.IMAP4` as `lib/imap.Mailbox` uses it: UID commands, recorded."""
+
+    def __init__(self, fail: BaseException | None = None) -> None:
+        self.commands: list[tuple[str, ...]] = []
+        self.fail = fail
+        self.expunged = False
+
+    def uid(self, command: str, *args: str) -> tuple[str, list[Any]]:
+        self.commands.append((command, *args))
+        if self.fail is not None:
+            raise self.fail
+        return "OK", [None]
+
+    def expunge(self) -> tuple[str, list[Any]]:
+        self.expunged = True
+        return "OK", [None]
+
+
+def test_delete_with_uidplus_expunges_only_that_uid() -> None:
+    client = FakeClient()
+    imap.Mailbox(client, 7, uidplus=True).mark_handled(42, delete=True)  # type: ignore[arg-type]
+    assert client.commands == [("STORE", "42", "+FLAGS", r"(\Seen \Deleted)"), ("EXPUNGE", "42")]
+    assert not client.expunged, "a folder-wide EXPUNGE would take a person's flagged mail too"
+
+
+def test_delete_without_uidplus_leaves_the_flag_and_never_expunges() -> None:
+    client = FakeClient()
+    imap.Mailbox(client, 7, uidplus=False).mark_handled(42, delete=True)  # type: ignore[arg-type]
+    assert client.commands == [("STORE", "42", "+FLAGS", r"(\Seen \Deleted)")]
+    assert not client.expunged
+
+
+def test_seen_only_by_default() -> None:
+    client = FakeClient()
+    imap.Mailbox(client, 7, uidplus=True).mark_handled(42, delete=False)  # type: ignore[arg-type]
+    assert client.commands == [("STORE", "42", "+FLAGS", r"(\Seen)")]
+
+
+@pytest.mark.parametrize(
+    "fail",
+    [imaplib.IMAP4.abort("socket error: EOF"), TimeoutError("timed out"), OSError("reset")],
+)
+def test_a_dropped_connection_is_the_mailbox_failing_not_the_mail(fail: BaseException) -> None:
+    box = imap.Mailbox(FakeClient(fail), 7)  # type: ignore[arg-type]
+    with pytest.raises(imap.MailboxError):
+        box.fetch(42)
+    with pytest.raises(imap.MailboxError):
+        box.search_since(1, date(2026, 12, 1))
+    with pytest.raises(imap.MailboxError):
+        box.mark_handled(42, delete=False)
+
+
+async def test_an_outage_mid_fetch_pauses_and_costs_the_reply_nothing(on: dict[str, Any]) -> None:
+    class Dropping(FakeMailbox):
+        def fetch(self, uid: int) -> bytes:
+            raise imap.MailboxError("fetch failed: socket error: EOF")
+
+    box = Dropping({1: blob_reply(1)})
+    on["mailbox"] = box
+
+    for _ in range(4):
+        await redis.delete(job.PAUSE_KEY)
+        await job.read_mail_replies()
+
+    assert await redis.get(job.PAUSE_KEY)
+    assert on["given_up"] == [], "an outage must never use up a reply's tries"
+    assert box.handled == []
+    assert await redis.get("mail:replies:tries:7:1") is None

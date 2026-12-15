@@ -66,9 +66,12 @@ the app meets is checked again.**
   rules; an `@agent` in a reply starts a run as it would from the composer.
 - **The mailbox may be a person's too.** Only headers are read for every new mail; a mail
   without a token is never fetched, flagged, moved or answered. Blob's replies are marked
-  read once settled, or deleted when `IMAP_DELETE_HANDLED` says so.
-- **Failure stays local.** No `IMAP_*`, no feature. A mailbox that cannot be read pauses
-  the job for a quarter of an hour and shows on Health. A reply that raises is retried
+  read once settled, or deleted when `IMAP_DELETE_HANDLED` says so — by `UID EXPUNGE` of
+  that one mail, never a folder-wide EXPUNGE, which would also remove a person's mail
+  flagged deleted beside it.
+- **Failure stays local.** No `IMAP_*`, no feature. A mailbox that cannot be read — at
+  login or mid-command, a timeout or a dropped connection — pauses the job for a quarter
+  of an hour and shows on Health, and never counts against a reply. A reply that raises is retried
   for three minutes, then given up and its person told. An automatic reply is dropped and
   never answered; a refused one gets a short mail back, to the account's address, at most
   five an hour.

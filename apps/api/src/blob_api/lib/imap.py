@@ -18,6 +18,7 @@ from email import policy
 from email.message import Message
 from email.parser import BytesParser
 from types import TracebackType
+from typing import Any
 
 from ..config import settings
 
@@ -41,9 +42,11 @@ def _imap_date(day: date) -> str:
 class Mailbox:
     """A logged-in, selected mailbox. Use `open_mailbox()` and a `with` block."""
 
-    def __init__(self, client: imaplib.IMAP4, uidvalidity: int) -> None:
+    def __init__(self, client: imaplib.IMAP4, uidvalidity: int, *, uidplus: bool = False) -> None:
         self._client = client
         self.uidvalidity = uidvalidity
+        #: RFC 4315: the server can expunge one UID rather than everything flagged deleted.
+        self.uidplus = uidplus
 
     def __enter__(self) -> Mailbox:
         return self
@@ -59,9 +62,22 @@ class Mailbox:
     def close(self) -> None:
         _quietly_logout(self._client)
 
+    def _uid(self, command: str, *args: str) -> tuple[str, list[Any]]:
+        """One UID command. A dropped connection, a timeout or a protocol error is the
+        mailbox's failure, never the mail's: the job pauses on `MailboxError`, while any
+        other exception counts against the reply being read and, three times over, gives
+        it up — which an outage must never do to a good reply."""
+        try:
+            status, data = self._client.uid(command, *args)
+        except (OSError, imaplib.IMAP4.error) as error:
+            raise MailboxError(
+                f"{command.lower()} failed: {error or type(error).__name__}"
+            ) from error
+        return status, list(data)
+
     def search_since(self, first_uid: int, since: date) -> list[int]:
         """UIDs at or after `first_uid` that arrived on or after `since`, oldest first."""
-        status, data = self._client.uid("SEARCH", f"UID {first_uid}:* SINCE {_imap_date(since)}")
+        status, data = self._uid("SEARCH", f"UID {first_uid}:* SINCE {_imap_date(since)}")
         if status != "OK":
             raise MailboxError("search refused")
         found = sorted({int(n) for n in (data[0] or b"").split()})
@@ -73,7 +89,7 @@ class Mailbox:
         marking anything read."""
         if not uids:
             return {}
-        status, data = self._client.uid(
+        status, data = self._uid(
             "FETCH",
             ",".join(str(uid) for uid in uids),
             "(UID RFC822.SIZE BODY.PEEK[HEADER.FIELDS (MESSAGE-ID IN-REPLY-TO REFERENCES)])",
@@ -94,7 +110,7 @@ class Mailbox:
 
     def fetch(self, uid: int) -> bytes:
         """One whole mail, still unread."""
-        status, data = self._client.uid("FETCH", str(uid), "(BODY.PEEK[])")
+        status, data = self._uid("FETCH", str(uid), "(BODY.PEEK[])")
         if status != "OK":
             raise MailboxError("fetch refused")
         for item in data:
@@ -103,13 +119,21 @@ class Mailbox:
         raise MailboxError(f"no mail at uid {uid}")
 
     def mark_handled(self, uid: int, *, delete: bool) -> None:
-        """Seen; and deleted too, when the operator asked for that."""
+        """Seen; and deleted too, when the operator asked for that.
+
+        Deleting removes this one mail and nothing else. A plain EXPUNGE would also remove
+        every other mail in the folder that somebody had flagged deleted and not yet
+        expunged — a person's mail, in a mailbox Blob shares. So only `UID EXPUNGE`, where
+        the server offers it (UIDPLUS); where it does not, the reply keeps its flag and is
+        removed the next time the server or a mail program expunges."""
         flags = r"(\Seen \Deleted)" if delete else r"(\Seen)"
-        status, _ = self._client.uid("STORE", str(uid), "+FLAGS", flags)
+        status, _ = self._uid("STORE", str(uid), "+FLAGS", flags)
         if status != "OK":
             raise MailboxError("store refused")
-        if delete:
-            self._client.expunge()
+        if delete and self.uidplus:
+            status, _ = self._uid("EXPUNGE", str(uid))
+            if status != "OK":
+                raise MailboxError("expunge refused")
 
 
 def _connect() -> imaplib.IMAP4:
@@ -143,7 +167,10 @@ def open_mailbox() -> Mailbox:
         uidvalidity = int(data[0]) if data and data[0] and data[0].isdigit() else 0
         if match:
             uidvalidity = int(match.group(1))
-        return Mailbox(client, uidvalidity)
+        # Asked again after login: many servers advertise more once you are signed in.
+        _, capability = client.capability()
+        uidplus = b"UIDPLUS" in b" ".join(c for c in capability if isinstance(c, bytes)).upper()
+        return Mailbox(client, uidvalidity, uidplus=uidplus)
     except MailboxError:
         _quietly_logout(client)
         raise

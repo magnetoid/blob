@@ -662,7 +662,7 @@ Replies by email (ADR 0044) are on when a mailbox is configured:
 | `IMAP_SECURE` | `true` — TLS on connect; `false` is STARTTLS on 143, never clear text |
 | `IMAP_USER` / `IMAP_PASS` | unset (off) |
 | `IMAP_FOLDER` | `INBOX` |
-| `IMAP_DELETE_HANDLED` | `false` — Blob's handled replies are marked read, not deleted |
+| `IMAP_DELETE_HANDLED` | `false` — Blob's handled replies are marked read; `true` deletes them, one at a time (UID EXPUNGE), never anything else in the folder |
 | `MAIL_REPLY_TO` | the address in `MAIL_FROM` |
 
 The worker reads the mailbox once a minute. It looks only at each new mail's headers and
