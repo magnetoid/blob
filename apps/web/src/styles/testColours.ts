@@ -105,3 +105,6 @@ export function palettes(file: string) {
  * difference.
  */
 export const GROUND_MUTED_SHARE = 0.6;
+
+/** Share of `--sidebar-primary` the selected channel's wash is drawn with (`--ground-selected`). */
+export const GROUND_SELECTED_SHARE = 0.13;

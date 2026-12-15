@@ -48,6 +48,8 @@ B0_LIGHT_HEX = {
     "--destructive": "#d00114",
     "--sidebar": "#fafafa",
     "--sidebar-foreground": "#0a0a0a",
+    "--sidebar-primary": "#171717",
+    "--sidebar-primary-foreground": "#fafafa",
     "--sidebar-accent": "#f5f5f5",
     "--sidebar-accent-foreground": "#171717",
 }
@@ -69,6 +71,8 @@ B0_DARK_HEX = {
     "--destructive": "#ff6467",
     "--sidebar": "#171717",
     "--sidebar-foreground": "#fafafa",
+    "--sidebar-primary": "#e5e5e5",
+    "--sidebar-primary-foreground": "#171717",
     "--sidebar-accent": "#262626",
     "--sidebar-accent-foreground": "#fafafa",
 }
@@ -84,11 +88,22 @@ READABLE_PAIRS = [
     ("--muted-foreground", "--background"),
     ("--muted-foreground", "--muted"),
     ("--muted-foreground", "--card"),
-    ("--muted-foreground", "--sidebar"),
     ("--sidebar-foreground", "--sidebar"),
     ("--sidebar-accent-foreground", "--sidebar-accent"),
+    ("--sidebar-primary-foreground", "--sidebar-primary"),
     ("--destructive", "--background"),
-    ("--destructive", "--sidebar"),
+]
+
+#: What the ground draws that no pair above names, from `apps/web/src/styles/tokens.css`:
+#: `--ground-muted` is `--sidebar-foreground` at this share over `--sidebar`, and
+#: `--ground-selected` is `--sidebar-primary` at this share over `--sidebar`, read in
+#: `--sidebar-primary`. The CSS mixes in oklab and `_mix` in sRGB; the margin over 4.5 covers it.
+GROUND_MUTED_SHARE = 0.60
+GROUND_SELECTED_SHARE = 0.13
+
+#: Marks and shapes that are not text, as (mark, what it sits on). WCAG 1.4.11: 3.0.
+SHAPE_PAIRS = [
+    ("--sidebar-primary", "--sidebar"),
 ]
 
 
@@ -354,3 +369,22 @@ async def test_saving_a_theme_is_audited(team: dict) -> None:
     await team["owner"].put("/api/admin/themes", {"name": "Audited", "mode": "light", "tokens": {}})
     events = (await team["owner"].get("/api/admin/audit?action=theme.saved")).body["events"]
     assert events and events[0]["metadata"]["name"] == "Audited"
+
+
+@pytest.mark.parametrize("preset", PRESETS, ids=lambda preset: preset["slug"])
+def test_every_preset_reads_on_its_ground(preset: dict) -> None:
+    palette = {**(B0_LIGHT_HEX if preset["mode"] == "light" else B0_DARK_HEX), **preset["tokens"]}
+    slug = preset["slug"]
+    sidebar = palette["--sidebar"]
+    muted = _mix(palette["--sidebar-foreground"], sidebar, GROUND_MUTED_SHARE)
+    ratio = _contrast(muted, sidebar)
+    assert ratio >= 4.5, f"{slug}: secondary text on the sidebar is {ratio:.2f}:1, under 4.5:1"
+    brand = palette["--sidebar-primary"]
+    wash = _mix(brand, sidebar, GROUND_SELECTED_SHARE)
+    ratio = _contrast(brand, wash)
+    assert ratio >= 4.5, (
+        f"{slug}: --sidebar-primary on the selected channel's wash is {ratio:.2f}:1, under 4.5:1"
+    )
+    for mark, ground in SHAPE_PAIRS:
+        ratio = _contrast(palette[mark], palette[ground])
+        assert ratio >= 3.0, f"{slug}: {mark} on {ground} is {ratio:.2f}:1, under 3.0:1"

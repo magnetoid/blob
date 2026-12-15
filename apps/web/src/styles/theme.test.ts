@@ -18,6 +18,8 @@ import {
   DARK_MEDIA,
   DARK_UNCHOSEN,
   find,
+  GROUND_MUTED_SHARE,
+  GROUND_SELECTED_SHARE,
   LIGHT,
   mix,
   normalise,
@@ -123,10 +125,39 @@ describe('styles/theme.css — preset b0', () => {
         expect(parsed, `${mode} ${name} parses`).not.toBeNull();
         return parsed!;
       };
-      for (const ground of ['--muted', '--sidebar', '--background', '--card', '--accent']) {
+      for (const ground of ['--muted', '--background', '--card', '--accent']) {
         const ratio = contrastRatio(colour('--muted-foreground'), colour(ground));
         expect(ratio, `${mode} --muted-foreground on ${ground}`).toBeGreaterThanOrEqual(4.5);
       }
+    }
+  });
+
+  it('keeps what the ground derives readable on it, light and dark', () => {
+    // The ground draws its secondary text as `--ground-muted` and the selected channel in
+    // `--sidebar-primary` on a wash of itself, not in `--muted-foreground` or
+    // `--destructive`. The tests mix in sRGB and the CSS in oklab; the margin covers it.
+    const { light, darkByOs } = palettes('theme.css');
+    for (const [mode, palette] of [
+      ['light', light],
+      ['dark', darkByOs],
+    ] as const) {
+      const colour = (name: string) => {
+        const parsed = parseColor(palette.declarations.get(name) ?? '');
+        expect(parsed, `${mode} ${name} parses`).not.toBeNull();
+        return parsed!;
+      };
+      const sidebar = colour('--sidebar');
+      const secondary = mix(colour('--sidebar-foreground'), sidebar, GROUND_MUTED_SHARE);
+      expect(
+        contrastRatio(secondary, sidebar),
+        `${mode} --ground-muted on --sidebar`,
+      ).toBeGreaterThanOrEqual(4.5);
+      const brand = colour('--sidebar-primary');
+      const wash = mix(brand, sidebar, GROUND_SELECTED_SHARE);
+      expect(
+        contrastRatio(brand, wash),
+        `${mode} --sidebar-primary on --ground-selected`,
+      ).toBeGreaterThanOrEqual(4.5);
     }
   });
 
@@ -146,7 +177,7 @@ describe('styles/theme.css — preset b0', () => {
         return parsed!;
       };
       const red = colour('--destructive');
-      for (const ground of ['--background', '--card', '--muted', '--accent', '--sidebar']) {
+      for (const ground of ['--background', '--card', '--muted', '--accent']) {
         expect(
           contrastRatio(red, colour(ground)),
           `${mode} --destructive on ${ground}`,

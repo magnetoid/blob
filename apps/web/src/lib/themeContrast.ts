@@ -1,10 +1,12 @@
-import { contrastRatio as rgbContrast, parseColor } from './color.ts';
+import { contrastRatio as rgbContrast, parseColor, type Rgb } from './color.ts';
 
 interface ContrastPair {
   foreground: string;
   background: string;
   minimum: number;
   label: string;
+  /** Said as a sentence, with the ratio after it; a pair without one is said by its label. */
+  message?: string;
 }
 
 /**
@@ -49,7 +51,54 @@ const PAIRS: ContrastPair[] = [
     minimum: 4.5,
     label: 'danger text on page',
   },
+  {
+    foreground: '--sidebar-accent-foreground',
+    background: '--sidebar-accent',
+    minimum: 4.5,
+    label: 'text on the sidebar highlight',
+    message: 'Text on the sidebar’s highlight is hard to read',
+  },
+  {
+    foreground: '--sidebar-primary-foreground',
+    background: '--sidebar-primary',
+    minimum: 4.5,
+    label: 'text on the sidebar badge',
+    message: 'Text on the sidebar’s badges is hard to read',
+  },
 ];
+
+/**
+ * What is not text but has to be seen against what it sits on: WCAG 1.4.11's 3:1. The
+ * unread badge is drawn in `--sidebar-primary` on the sidebar.
+ */
+const SHAPE_PAIRS: ContrastPair[] = [
+  {
+    foreground: '--sidebar-primary',
+    background: '--sidebar',
+    minimum: 3,
+    label: 'badges on the sidebar',
+    message: 'The sidebar’s badge colour is hard to see on the sidebar',
+  },
+];
+
+/**
+ * What the ground draws that no pair names, from `apps/web/src/styles/tokens.css`:
+ * `--ground-muted` is `--sidebar-foreground` at this share over `--sidebar`, and
+ * `--ground-selected` is `--sidebar-primary` at this share over `--sidebar`, read in
+ * `--sidebar-primary`. The CSS mixes in oklab and this in sRGB; the margin over 4.5 covers it.
+ */
+const GROUND_MUTED_SHARE = 0.6;
+const GROUND_SELECTED_SHARE = 0.13;
+
+/** `front` at `share` over `back`, as `color-mix(in srgb, front share, back)` draws it. */
+function mix(front: Rgb, back: Rgb, share: number): Rgb {
+  return {
+    red: front.red * share + back.red * (1 - share),
+    green: front.green * share + back.green * (1 - share),
+    blue: front.blue * share + back.blue * (1 - share),
+    alpha: 1,
+  };
+}
 
 /**
  * WCAG contrast of two colour strings, as the theme editor holds them. A value that is
@@ -62,14 +111,38 @@ export function contrastRatio(foreground: string, background: string): number {
   return rgbContrast(foregroundRgb, backgroundRgb);
 }
 
+function issue(pair: ContrastPair, ratio: number): string {
+  const measured = `${ratio.toFixed(2)}:1; it needs ${pair.minimum}:1`;
+  return pair.message ? `${pair.message} (${measured})` : `${pair.label} is ${measured}`;
+}
+
 export function themeContrastIssues(tokens: Record<string, string>): string[] {
-  return PAIRS.flatMap((pair) => {
+  const issues = [...PAIRS, ...SHAPE_PAIRS].flatMap((pair) => {
     const foreground = tokens[pair.foreground];
     const background = tokens[pair.background];
     if (!foreground || !background) return [];
     const ratio = contrastRatio(foreground, background);
-    return ratio < pair.minimum
-      ? [`${pair.label} is ${ratio.toFixed(2)}:1; it needs ${pair.minimum}:1`]
-      : [];
+    return ratio < pair.minimum ? [issue(pair, ratio)] : [];
   });
+
+  const sidebar = parseColor(tokens['--sidebar'] ?? '');
+  const sidebarText = parseColor(tokens['--sidebar-foreground'] ?? '');
+  if (sidebar && sidebarText) {
+    const ratio = rgbContrast(mix(sidebarText, sidebar, GROUND_MUTED_SHARE), sidebar);
+    if (ratio < 4.5) {
+      issues.push(
+        `Secondary text in the sidebar is hard to read on the sidebar (${ratio.toFixed(2)}:1; it needs 4.5:1)`,
+      );
+    }
+  }
+  const brand = parseColor(tokens['--sidebar-primary'] ?? '');
+  if (sidebar && brand) {
+    const ratio = rgbContrast(brand, mix(brand, sidebar, GROUND_SELECTED_SHARE));
+    if (ratio < 4.5) {
+      issues.push(
+        `The selected channel’s colour is hard to read on its own highlight (${ratio.toFixed(2)}:1; it needs 4.5:1)`,
+      );
+    }
+  }
+  return issues;
 }

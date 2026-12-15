@@ -4,91 +4,77 @@
  * `var()`.
  */
 
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
-import { describe, expect, it } from "vitest";
-import { contrastRatio, parseColor, type Rgb } from "../lib/color.ts";
-import { GROUND_MUTED_SHARE, mix, palettes, STYLES } from "./testColours.ts";
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { contrastRatio, parseColor, type Rgb } from '../lib/color.ts';
+import { GROUND_MUTED_SHARE, mix, palettes, STYLES } from './testColours.ts';
 
-const tokensCss = readFileSync(join(STYLES, "tokens.css"), "utf8");
-const tokensCode = tokensCss.replace(/\/\*[\s\S]*?\*\//g, "");
+const tokensCss = readFileSync(join(STYLES, 'tokens.css'), 'utf8');
+const tokensCode = tokensCss.replace(/\/\*[\s\S]*?\*\//g, '');
 
 /** What `tokens.css` declares for a custom property, whitespace collapsed. */
 function declaration(name: string): string {
   const found = new RegExp(`${name}\\s*:\\s*([^;]+);`).exec(tokensCode);
   expect(found, `${name} is declared in tokens.css`).not.toBeNull();
-  return found![1]!.replace(/\s+/g, " ").trim();
+  return found![1]!.replace(/\s+/g, ' ').trim();
 }
 
-type Mode = "light" | "dark";
+type Mode = 'light' | 'dark';
 
 function colour(name: string, mode: Mode): Rgb {
-  const { light, darkByOs } = palettes("theme.css");
-  const value =
-    (mode === "light" ? light : darkByOs).declarations.get(name) ?? "";
+  const { light, darkByOs } = palettes('theme.css');
+  const value = (mode === 'light' ? light : darkByOs).declarations.get(name) ?? '';
   const parsed = parseColor(value);
   expect(parsed, `${mode} ${name} parses`).not.toBeNull();
   return parsed!;
 }
 
-describe("styles/tokens.css — the ground", () => {
-  it("derives the ground washes from the sidebar, never from the page", () => {
-    expect(declaration("--ground-hover")).toContain(
-      "var(--sidebar-foreground)",
-    );
-    expect(declaration("--ground-press")).toContain(
-      "var(--sidebar-foreground)",
-    );
-    expect(declaration("--ground-hover")).toContain("6%");
-    expect(declaration("--ground-press")).toContain("10%");
-    expect(declaration("--ground-muted")).toContain(
-      "var(--sidebar-foreground)",
-    );
-    expect(declaration("--ground-muted")).toContain("var(--sidebar)");
-    expect(declaration("--ground-muted")).toContain(
-      `${Math.round(GROUND_MUTED_SHARE * 100)}%`,
-    );
+describe('styles/tokens.css — the ground', () => {
+  it('derives the ground washes from the sidebar, never from the page', () => {
+    expect(declaration('--ground-hover')).toContain('var(--sidebar-foreground)');
+    expect(declaration('--ground-press')).toContain('var(--sidebar-foreground)');
+    expect(declaration('--ground-hover')).toContain('6%');
+    expect(declaration('--ground-press')).toContain('10%');
+    expect(declaration('--ground-muted')).toContain('var(--sidebar-foreground)');
+    expect(declaration('--ground-muted')).toContain('var(--sidebar)');
+    expect(declaration('--ground-muted')).toContain(`${Math.round(GROUND_MUTED_SHARE * 100)}%`);
     // The selected row's wash is the sidebar's brand over the ground, as it was the page's
     // brand before.
-    const selected = declaration("--ground-selected");
-    expect(selected).toContain("var(--sidebar-primary)");
-    expect(selected).toContain("13%");
-    expect(selected).not.toContain("--blob-accent");
+    const selected = declaration('--ground-selected');
+    expect(selected).toContain('var(--sidebar-primary)');
+    expect(selected).toContain('13%');
+    expect(selected).not.toContain('--blob-accent');
     expect(selected).not.toMatch(/var\(--primary\)/);
-    expect(selected).not.toContain("--text");
+    expect(selected).not.toContain('--text');
   });
 
-  it.each<Mode>(["light", "dark"])(
-    "keeps secondary text on the ground at 4.5:1 in %s",
-    (mode) => {
-      // The test mixes in sRGB while the CSS mixes in oklab; the share's margin over 4.5:1
-      // (4.6 across every preset) covers the difference.
-      const text = mix(
-        colour("--sidebar-foreground", mode),
-        colour("--sidebar", mode),
-        GROUND_MUTED_SHARE,
-      );
-      expect(
-        contrastRatio(text, colour("--sidebar", mode)),
-      ).toBeGreaterThanOrEqual(4.5);
-    },
-  );
+  it.each<Mode>(['light', 'dark'])('keeps secondary text on the ground at 4.5:1 in %s', (mode) => {
+    // The test mixes in sRGB while the CSS mixes in oklab; the share's margin over 4.5:1
+    // (4.6 across every preset) covers the difference.
+    const text = mix(
+      colour('--sidebar-foreground', mode),
+      colour('--sidebar', mode),
+      GROUND_MUTED_SHARE,
+    );
+    expect(contrastRatio(text, colour('--sidebar', mode))).toBeGreaterThanOrEqual(4.5);
+  });
 
-  it("gives dark the same brand on the ground as on the page", () => {
-    const { darkByOs, darkByChoice } = palettes("theme.css");
+  it('gives dark the same brand on the ground as on the page', () => {
+    const { darkByOs, darkByChoice } = palettes('theme.css');
     for (const palette of [darkByOs, darkByChoice]) {
-      expect(palette.declarations.get("--sidebar-primary")).toBe(
-        palette.declarations.get("--primary"),
+      expect(palette.declarations.get('--sidebar-primary')).toBe(
+        palette.declarations.get('--primary'),
       );
-      expect(palette.declarations.get("--sidebar-primary-foreground")).toBe(
-        palette.declarations.get("--primary-foreground"),
+      expect(palette.declarations.get('--sidebar-primary-foreground')).toBe(
+        palette.declarations.get('--primary-foreground'),
       );
     }
   });
 });
 
-const SRC = join(STYLES, "..");
-const read = (file: string) => readFileSync(join(SRC, file), "utf8");
+const SRC = join(STYLES, '..');
+const read = (file: string) => readFileSync(join(SRC, file), 'utf8');
 
 /**
  * Every file that draws on the ground (the channel list, the top bar and the console nav),
@@ -99,37 +85,39 @@ const read = (file: string) => readFileSync(join(SRC, file), "utf8");
  * (AccountMenu, WorkspaceMenu), which this test does not read.
  */
 const GROUND_FILES = [
-  "features/channels/Sidebar.tsx",
-  "features/console/ConsoleNav.tsx",
-  "features/shell/TopBar.tsx",
-  "features/shell/WorkspaceSwitcher.tsx",
+  'features/channels/Sidebar.tsx',
+  'features/console/ConsoleNav.tsx',
+  'features/shell/TopBar.tsx',
+  'features/shell/WorkspaceSwitcher.tsx',
 ];
 
 const PAGE_COLOURS = new RegExp(
   [
     ...[
-      "text-foreground",
-      "text-muted-foreground",
-      "text-secondary-foreground",
-      "text-accent-foreground",
-      "text-card-foreground",
-      "text-primary",
-      "bg-primary",
-      "bg-muted",
-      "bg-accent",
-      "bg-secondary",
-      "bg-background",
-      "border-ring",
-      "border-border",
-      "border-input",
-      "text-destructive",
-      "bg-destructive",
+      'text-foreground',
+      'text-muted-foreground',
+      'text-secondary-foreground',
+      'text-accent-foreground',
+      'text-card-foreground',
+      'text-primary',
+      'text-primary-foreground',
+      'bg-primary',
+      'bg-primary-foreground',
+      'bg-muted',
+      'bg-accent',
+      'bg-secondary',
+      'bg-background',
+      'border-ring',
+      'border-border',
+      'border-input',
+      'text-destructive',
+      'bg-destructive',
     ].map((name) => `(?<![\\w-])${name}(?![\\w-])`),
-    "--blob-accent",
-    "--text\\)",
-    "--bg\\)",
-  ].join("|"),
-  "g",
+    '--blob-accent',
+    '--text\\)',
+    '--bg\\)',
+  ].join('|'),
+  'g',
 );
 
 /**
@@ -137,16 +125,12 @@ const PAGE_COLOURS = new RegExp(
  * own. Each is pinned to the quoted string that also holds `surface`, so the allowance
  * cannot be satisfied by any other element.
  */
-const ALLOWANCES: Record<
-  string,
-  { surface: string; colour: string; reason: string }[]
-> = {
-  "features/shell/TopBar.tsx": [
+const ALLOWANCES: Record<string, { surface: string; colour: string; reason: string }[]> = {
+  'features/shell/TopBar.tsx': [
     {
-      surface: "bg-card",
-      colour: "text-muted-foreground",
-      reason:
-        "the search field is a bg-card surface on the ground, so its text keeps page colours",
+      surface: 'bg-card',
+      colour: 'text-muted-foreground',
+      reason: 'the search field is a bg-card surface on the ground, so its text keeps page colours',
     },
   ],
 };
@@ -171,30 +155,23 @@ function pageColours(file: string): string[] {
         match[0] === allowance.colour &&
         quotedAround(source, match.index).includes(allowance.surface),
     );
-    if (!allowed)
-      found.push(
-        `${match[0]}@${source.slice(0, match.index).split("\n").length}`,
-      );
+    if (!allowed) found.push(`${match[0]}@${source.slice(0, match.index).split('\n').length}`);
   }
   return found;
 }
 
 describe("the ground's components", () => {
-  it.each(GROUND_FILES)("%s draws nothing with a page colour", (file) => {
+  it.each(GROUND_FILES)('%s draws nothing with a page colour', (file) => {
     expect(pageColours(file)).toEqual([]);
   });
 
   it.each(Object.entries(ALLOWANCES))(
-    "%s uses each of its allowances, once",
+    '%s uses each of its allowances, once',
     (file, allowances) => {
       for (const { surface, colour } of allowances) {
         const used = [
-          ...read(file).matchAll(
-            new RegExp(`(?<![\\w-])${colour}(?![\\w-])`, "g"),
-          ),
-        ].filter((match) =>
-          quotedAround(read(file), match.index).includes(surface),
-        );
+          ...read(file).matchAll(new RegExp(`(?<![\\w-])${colour}(?![\\w-])`, 'g')),
+        ].filter((match) => quotedAround(read(file), match.index).includes(surface));
         expect(used, `${colour} beside ${surface}`).toHaveLength(1);
       }
     },
