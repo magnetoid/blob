@@ -173,6 +173,7 @@ REFUSALS: dict[str, str] = {
     "empty": "There was no text above the quoted message, so nothing was posted.",
     "too_long": "That reply is too long for one message. Open Blob to send it in parts.",
     "failed": "Your reply could not be posted. Open Blob to send it.",
+    "too_large": "That reply is larger than 25 MB, so nothing was posted. Open Blob to send it.",
 }
 
 
@@ -445,21 +446,25 @@ def _reason_of(refusal: AppError) -> str:
     return "not_member"
 
 
-async def give_up(raw: bytes) -> None:
-    """A mail that failed three times: recorded as failed, and its person told, so one
-    bad mail cannot hold the mailbox — or leave somebody thinking they answered."""
-    token = token_in(_headers(raw))
+async def give_up(raw: bytes, *, reason: str = "failed") -> None:
+    """Settle a mail without posting it: one that failed three times, or one too large to
+    fetch. Recorded, and its person told, so one bad mail cannot hold the mailbox — or
+    leave somebody thinking they answered. `raw` may be the headers alone."""
+    headers = _headers(raw)
+    token = token_in(headers)
     target = read_reply_token(token) if token else None
-    mail_id = str(_headers(raw).get("Message-ID") or "").strip() or None
+    mail_id = str(headers.get("Message-ID") or "").strip() or None
     key = mail_hash(mail_id, raw)
     if target is None:
         return
     async with session_scope() as session:
         person = await _person(session, target)
     if person is None:
-        await _record(key=key, outcome="failed", reason="failed")
+        await _record(key=key, outcome="failed", reason=reason)
         return
-    await _refuse(person, key, "failed", mail_id, outcome="failed")
+    await _refuse(
+        person, key, reason, mail_id, outcome="failed" if reason == "failed" else "refused"
+    )
 
 
 # ─── what an admin sees ───────────────────────────────────────────────────────────────
