@@ -109,6 +109,12 @@ LIMITS: dict[str, Limit] = {
     "oauth_register": Limit(30, 3600),
     "oauth_token": Limit(600, 60),
     "oauth_authorize": Limit(30, 600),
+    # Replies by email (ADR 0044), per person: a mail program stuck in a loop, or somebody
+    # who holds a copy of the email, stops here rather than filling a channel.
+    "mail_reply": Limit(30, 3600),
+    # The mail Blob sends back about a reply — a refusal, or a file that did not make it.
+    # Few, so a loop that slipped past the automatic-mail checks cannot become one.
+    "mail_reply_notice": Limit(5, 3600),
 }
 
 

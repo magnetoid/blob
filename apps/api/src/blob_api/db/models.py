@@ -852,6 +852,42 @@ class NotificationMail(Base):
     queued_at: Mapped[Any] = mapped_column(Timestamp, nullable=False, server_default=_now())
 
 
+class MailReply(Base):
+    """What became of one reply to an away email (ADR 0044, migration 0079).
+
+    Keyed on the hash of the inbound mail's own `Message-ID`, which is what makes a mailbox
+    read twice post once. Holds no text, subject or address: an outcome, a reason code,
+    and the message it became. Gone after thirty days.
+    """
+
+    __tablename__ = "mail_replies"
+    __table_args__ = (
+        CheckConstraint(
+            "outcome IN ('posted', 'refused', 'refused_sender', 'dropped_auto', 'dropped',"
+            " 'failed')",
+            name="mail_replies_outcome_check",
+        ),
+        Index("mail_replies_received", "received_at"),
+        Index("mail_replies_workspace", "workspace_id", "received_at"),
+        UniqueConstraint("mail_id_hash", name="mail_replies_mail_id_hash_key"),
+    )
+
+    id: Mapped[str] = mapped_column(UUIDStr, primary_key=True)
+    mail_id_hash: Mapped[str] = mapped_column(Text, nullable=False)
+    user_id: Mapped[str | None] = mapped_column(
+        UUIDStr, ForeignKey("users.id", ondelete="SET NULL")
+    )
+    workspace_id: Mapped[str | None] = mapped_column(
+        UUIDStr, ForeignKey("workspaces.id", ondelete="CASCADE")
+    )
+    outcome: Mapped[str] = mapped_column(Text, nullable=False)
+    reason: Mapped[str | None] = mapped_column(Text)
+    message_id: Mapped[str | None] = mapped_column(
+        UUIDStr, ForeignKey("messages.id", ondelete="SET NULL")
+    )
+    received_at: Mapped[Any] = mapped_column(Timestamp, nullable=False, server_default=_now())
+
+
 class Draft(Base):
     """What somebody typed in a place and has not sent (ADR 0037, migration 0068).
 
