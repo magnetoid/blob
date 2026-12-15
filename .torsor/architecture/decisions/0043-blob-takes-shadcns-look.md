@@ -750,3 +750,20 @@ And what the phase settled on the way:
   No chunk `index.html` names carries the code of `MessageMenuPanel`, `SchedulePanel`,
   `EmojiPopover` or `PersonCard`; their names are in the entry chunk only as the paths of
   their dynamic imports.
+
+## Addendum — the ground reads its own colours (2026-12-15)
+
+Two statements above stopped being exact. The departures from b0 are no longer "all for
+contrast": a third is structural — `--sidebar-primary` and `--sidebar-primary-foreground`
+are `var(--primary)` and `var(--primary-foreground)` in light and in both dark blocks,
+where b0 has a literal equal to them in light and a blue in dark. And Midnight is b0 dark
+except for that pair. The reason is that everything drawn on `--sidebar` — the channel
+list, the top bar, the consoles' nav, the call bar — now draws with the sidebar's own
+colours and never the page's (`styles/ground.test.ts`), so the row you are on, the mention
+badge and the workspace tile read `--sidebar-primary`, and a theme that sets only
+`--primary` must keep its brand there. Secondary text on the ground is no longer
+`--muted-foreground` but `--sidebar-foreground` at 60% over `--sidebar`, mixed in sRGB so
+the contrast checks are exact; the pairs a theme must pass changed with it
+(`tests/test_themes.py`, `lib/themeContrast.ts`). A ghost button on the ground still
+hovers with the page's wash, which the next release clears before a template may give the
+sidebar a colour unlike its page.

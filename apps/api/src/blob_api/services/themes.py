@@ -139,9 +139,12 @@ def validate_tokens(tokens: dict[str, Any]) -> dict[str, str]:
 #:
 #: A preset names only what it changes; the rest is shadcn's b0, light or dark by its mode.
 #: Values are hex. Every palette is held to AA contrast on the pairs that matter — text on
-#: the surface it sits on, muted text on the page, the cards, the muted wash and the
-#: sidebar, the button label on its button — against b0 for whatever it leaves out, by
-#: `tests/test_themes.py::test_every_preset_is_readable`.
+#: the surface it sits on, muted text on the page, the cards and the muted wash, the button
+#: label on its button — against b0 for whatever it leaves out, by
+#: `tests/test_themes.py::test_every_preset_is_readable`. What the sidebar draws is held
+#: separately, by `test_every_preset_reads_on_its_ground`: its secondary text, the selected
+#: channel and the badge, where a preset that leaves `--sidebar-primary` out is judged with
+#: its `--primary`, as the client draws it.
 #:
 #: `ensure_presets` never rewrites a row a workspace already has, so editing a value here
 #: reaches workspaces founded afterwards and nobody else. Changing one for everyone takes a
