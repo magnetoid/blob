@@ -11,6 +11,7 @@ only an owner changes roles, and the last owner cannot be demoted or deactivated
 
 from __future__ import annotations
 
+from datetime import UTC, datetime, timedelta
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, Request
@@ -18,6 +19,7 @@ from fastapi import APIRouter, Depends, Query, Request
 from ..config import settings
 from ..db.engine import session_scope, transaction
 from ..jobs import backup as backup_job
+from ..jobs import mail_replies as mail_replies_job
 from ..jobs import orphans as orphans_job
 from ..lib import mail, storage
 from ..lib.auth import SessionUser, require_admin, require_recent_admin, require_recent_owner
@@ -32,6 +34,7 @@ from ..schemas.admin import (
     BackupHealth,
     CreateWebhookInput,
     HealthOut,
+    ReplyByEmailHealth,
     ResetLinkOut,
     RoleInput,
     SettingsInput,
@@ -45,6 +48,7 @@ from ..schemas.base import CamelModel, OkOut
 from ..schemas.models import User
 from ..services import admin as admin_service
 from ..services import audit as audit_service
+from ..services import mail_replies as mail_replies_service
 from ..services.audit import AuditEntry, actor_for
 from ..services.serialize import channel_event
 
@@ -294,6 +298,7 @@ async def health(admin: SessionUser = Depends(require_admin)) -> HealthOut:
         storage_bytes=storage_bytes,
         version="0.1.0",
         backup=await _backup_health(),
+        reply_by_email=await _reply_by_email_health(admin.workspace_id),
     )
 
 
@@ -311,6 +316,33 @@ async def _backup_health() -> BackupHealth:
         ok=last.ok,
         bytes=last.bytes,
         error=last.error,
+    )
+
+
+async def _reply_by_email_health(workspace_id: str) -> ReplyByEmailHealth:
+    """The worker's last look at the reply mailbox, and this workspace's last day of
+    replies. A Redis or database that is down says nothing rather than failing the page."""
+    if not settings.reply_by_email_enabled:
+        return ReplyByEmailHealth(enabled=False)
+    try:
+        check = await mail_replies_job.last_check()
+    except Exception:
+        check = None
+    posted, refused = 0, 0
+    try:
+        async with session_scope() as session:
+            posted, refused = await mail_replies_service.counts(
+                session, workspace_id, datetime.now(UTC) - timedelta(days=1)
+            )
+    except Exception:  # noqa: S110 — the page shows zeros rather than failing
+        pass
+    return ReplyByEmailHealth(
+        enabled=True,
+        at=check.at.isoformat() if check else None,
+        ok=check.ok if check else None,
+        error=check.error if check else None,
+        posted=posted,
+        refused=refused,
     )
 
 

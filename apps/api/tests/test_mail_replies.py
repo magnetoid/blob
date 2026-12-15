@@ -329,3 +329,39 @@ class TestGivingUp:
         assert [r.outcome for r in await ledger()] == ["failed"]
         assert "could not be posted" in room["sent"][0]["body"]
         assert await mail_replies.already_handled("<r1@mail.example.com>")
+
+
+class TestHealth:
+    async def test_off_says_off(self, room: dict[str, Any]) -> None:
+        health = (await room["bo"].get("/api/admin/health")).body
+        assert health["replyByEmail"]["enabled"] is False
+
+    async def test_on_shows_the_last_look_and_the_day(
+        self, room: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from blob_api.config import settings
+        from blob_api.jobs import mail_replies as job
+        from blob_api.lib.redis import redis
+
+        monkeypatch.setattr(settings, "IMAP_HOST", "imap.example.com")
+        monkeypatch.setattr(settings, "IMAP_USER", "chat@example.com")
+        monkeypatch.setattr(settings, "IMAP_PASS", "secret")
+        await redis.set(
+            job.LAST_KEY,
+            '{"at": "2026-12-15T10:00:00+00:00", "ok": false, "error": "LOGIN failed"}',
+        )
+        await mail_replies.receive(reply(room["ana"].user_id, room["dm"], "Yes", mail_id="<1@x>"))
+        await mail_replies.receive(
+            reply(room["ana"].user_id, room["dm"], "No", sender="m@example.net", mail_id="<2@x>")
+        )
+
+        block = (await room["bo"].get("/api/admin/health")).body["replyByEmail"]
+
+        assert block == {
+            "enabled": True,
+            "at": "2026-12-15T10:00:00+00:00",
+            "ok": False,
+            "error": "LOGIN failed",
+            "posted": 1,
+            "refused": 1,
+        }
