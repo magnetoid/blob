@@ -39,6 +39,9 @@ describe('styles/tokens.css — the ground', () => {
     expect(declaration('--ground-muted')).toContain('var(--sidebar-foreground)');
     expect(declaration('--ground-muted')).toContain('var(--sidebar)');
     expect(declaration('--ground-muted')).toContain(`${Math.round(GROUND_MUTED_SHARE * 100)}%`);
+    // An opaque mix's colour depends on the space it is mixed in, and every check of
+    // secondary text on the ground computes in sRGB.
+    expect(declaration('--ground-muted')).toContain('in srgb');
     // The selected row's wash is the sidebar's brand over the ground, as it was the page's
     // brand before.
     const selected = declaration('--ground-selected');
@@ -50,8 +53,7 @@ describe('styles/tokens.css — the ground', () => {
   });
 
   it.each<Mode>(['light', 'dark'])('keeps secondary text on the ground at 4.5:1 in %s', (mode) => {
-    // The test mixes in sRGB while the CSS mixes in oklab; the share's margin over 4.5:1
-    // (4.6 across every preset) covers the difference.
+    // `--ground-muted` mixes in sRGB, as `mix` does, so this is the colour the browser draws.
     const text = mix(
       colour('--sidebar-foreground', mode),
       colour('--sidebar', mode),

@@ -85,7 +85,8 @@ const SHAPE_PAIRS: ContrastPair[] = [
  * What the ground draws that no pair names, from `apps/web/src/styles/tokens.css`:
  * `--ground-muted` is `--sidebar-foreground` at this share over `--sidebar`, and
  * `--ground-selected` is `--sidebar-primary` at this share over `--sidebar`, read in
- * `--sidebar-primary`. The CSS mixes in oklab and this in sRGB; the margin over 4.5 covers it.
+ * `--sidebar-primary`. Both are mixed in sRGB, as `mix` is (`--ground-muted` says
+ * `in srgb`, and the wash is composited over the sidebar), so the check is exact.
  */
 const GROUND_MUTED_SHARE = 0.6;
 const GROUND_SELECTED_SHARE = 0.13;

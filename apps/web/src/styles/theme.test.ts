@@ -135,7 +135,8 @@ describe('styles/theme.css — preset b0', () => {
   it('keeps what the ground derives readable on it, light and dark', () => {
     // The ground draws its secondary text as `--ground-muted` and the selected channel in
     // `--sidebar-primary` on a wash of itself, not in `--muted-foreground` or
-    // `--destructive`. The tests mix in sRGB and the CSS in oklab; the margin covers it.
+    // `--destructive`. `mix` is sRGB, as `--ground-muted` is and as the browser composites
+    // the wash, so these are the colours drawn.
     const { light, darkByOs } = palettes('theme.css');
     for (const [mode, palette] of [
       ['light', light],

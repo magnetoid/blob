@@ -205,19 +205,22 @@
      Phones go full bleed (app.css), where an inset would only cost width. */
   --frame-gap: 8px;
   --frame-radius: var(--blob-radius-lg);
-  /* What a row on the ground does under the pointer, and when it is pressed, and the
-     colour of secondary text there, and the wash of the row you are on. The ground draws
-     with the sidebar's own colours and
-     never the page's: a dark sidebar beside a white page would otherwise take the page's
-     dark ink for its washes and vanish. The washes are the sidebar's foreground at 6% and
-     10%, which deepens a light ground and lifts a dark one, so one rule serves both
-     themes and every custom palette. Secondary text is the foreground mixed toward the
-     ground (60% foreground, 4.6:1 or better on it in every preset). The selected row is
-     the sidebar's brand at 13% over the ground, as the page's brand was. */
+  /* What a row on the ground does under the pointer, and when it is pressed, the wash of
+     the row you are on, and the colour of secondary text there. The ground draws with the
+     sidebar's own colours and never the page's: a dark sidebar beside a white page would
+     otherwise take the page's dark ink for its washes and vanish. The washes are the
+     sidebar's foreground at 6% and 10%, which deepens a light ground and lifts a dark one,
+     so one rule serves both themes and every custom palette, and the selected row is the
+     sidebar's brand at 13%, as the page's brand was. Mixed with `transparent`, those three
+     only set an alpha, and the browser composites them over the ground in sRGB.
+     Secondary text is opaque, 60% foreground over the ground, so the space it is mixed in
+     decides its colour: sRGB, which is what every check of it computes (theme.test.ts,
+     ground.test.ts, lib/themeContrast.ts, test_themes.py), so the checks are exact for
+     it. It is 4.9:1 or better on the sidebar in every preset. */
   --ground-hover: color-mix(in oklab, var(--sidebar-foreground) 6%, transparent);
   --ground-press: color-mix(in oklab, var(--sidebar-foreground) 10%, transparent);
   --ground-selected: color-mix(in oklab, var(--sidebar-primary) 13%, transparent);
-  --ground-muted: color-mix(in oklab, var(--sidebar-foreground) 60%, var(--sidebar));
+  --ground-muted: color-mix(in srgb, var(--sidebar-foreground) 60%, var(--sidebar));
   /* Text on the ground for legacy CSS, which may not read shadcn variables itself. */
   --text-on-ground: var(--sidebar-foreground);
   --elev-frame:

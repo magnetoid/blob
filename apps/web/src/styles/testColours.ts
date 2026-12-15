@@ -99,10 +99,9 @@ export function palettes(file: string) {
 }
 
 /**
- * Share of `--sidebar-foreground` that secondary text on the ground is drawn with: the
- * smallest that keeps every preset at 4.6:1 on its sidebar, which is where `--muted-foreground`
- * sat. The tests mix in sRGB while the CSS mixes in oklab, and the margin over 4.5 covers the
- * difference.
+ * Share of `--sidebar-foreground` that secondary text on the ground is drawn with, over
+ * `--sidebar`. `--ground-muted` mixes in sRGB, as `mix` does, so a check made with the two
+ * is exact for what the browser draws; every preset is 4.9:1 or better on its sidebar.
  */
 export const GROUND_MUTED_SHARE = 0.6;
 
