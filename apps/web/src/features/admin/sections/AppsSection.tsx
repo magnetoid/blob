@@ -265,7 +265,8 @@ function AppsList({ onError }: { onError: (message: string | null) => void }) {
       <DialogPresence when={installing}>
         {(installing) => (
           <Dialog label="Install an agent" onClose={() => setInstalling(null)}>
-            <div className="flex min-w-[min(560px,calc(100vw-48px))] flex-col gap-3.5">
+            <div className="dialog w-[min(600px,calc(100vw-32px))]">
+              <h2 className="dialog-title">Install an agent</h2>
               {/* One way in is chosen at a time, and pressing the one that is chosen
                   would leave none. */}
               <ToggleGroup

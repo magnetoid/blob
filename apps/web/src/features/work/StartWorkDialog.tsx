@@ -86,13 +86,13 @@ export function StartWorkDialog({ message, onClose }: Props) {
           />
         </label>
 
-        <fieldset className="admin-scope-list">
+        <fieldset className="choice-list">
           <legend className="field-label">Bring</legend>
           {bots?.length === 0 && (
             <span className="pref-hint">No agents are installed here yet.</span>
           )}
           {(bots ?? []).map((bot) => (
-            <label key={bot.id} className="admin-scope-row">
+            <label key={bot.id} className="choice-row">
               <input
                 type="checkbox"
                 checked={chosen.has(bot.id)}

@@ -164,15 +164,17 @@
   padding: 6px 12px;
   font-size: var(--blob-text-xs);
   font-variant-numeric: tabular-nums;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--hairline-soft);
 }
 
+/* Presence's green and the danger red, each pulled towards the text: both are drawn as
+   small figures here, and neither reads at 12px on its own in both modes. */
 .diff-stat-add {
-  color: var(--success, #1f7a3d);
+  color: color-mix(in oklab, var(--presence-online) 60%, var(--text));
 }
 
 .diff-stat-del {
-  color: var(--danger, #b3261e);
+  color: color-mix(in oklab, var(--danger) 80%, var(--text));
 }
 
 .diff-body {
@@ -191,11 +193,11 @@
 }
 
 .diff-add {
-  background: color-mix(in oklab, var(--success, #1f7a3d) 14%, transparent);
+  background: color-mix(in oklab, var(--presence-online) 14%, transparent);
 }
 
 .diff-del {
-  background: color-mix(in oklab, var(--danger, #b3261e) 14%, transparent);
+  background: color-mix(in oklab, var(--danger) 14%, transparent);
 }
 
 .diff-hunk {

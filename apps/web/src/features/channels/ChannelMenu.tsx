@@ -48,6 +48,10 @@ interface Props extends DropdownModuleProps {
   /** Open the agent runs here — or, in an agent's own DM, everything it has done that
    *  you can see. Absent where there is nothing to show. */
   onOpenRuns?: () => void;
+  /** Summarise what is unread here, and its files: the conversation's header has a button
+   *  for each and drops both on a phone, so its menu offers them. Absent in the sidebar's. */
+  onCatchUp?: () => void;
+  onOpenFiles?: () => void;
   /** What that item says: "Agent runs", or the agent's own runs in its DM. */
   runsLabel?: string;
 }
@@ -66,6 +70,8 @@ export default function ChannelMenu({
   channel,
   onOpenDetails,
   onOpenRuns,
+  onCatchUp,
+  onOpenFiles,
   runsLabel = 'Agent runs',
 }: Props) {
   const currentUser = useStore((s) => s.currentUser);
@@ -177,6 +183,18 @@ export default function ChannelMenu({
           {!isDm && (
             <DropdownMenuItem className={ITEM} onClick={onOpenDetails}>
               Channel details
+            </DropdownMenuItem>
+          )}
+
+          {onCatchUp && (
+            <DropdownMenuItem className={ITEM} onClick={onCatchUp}>
+              Catch up
+            </DropdownMenuItem>
+          )}
+
+          {onOpenFiles && (
+            <DropdownMenuItem className={ITEM} onClick={onOpenFiles}>
+              Files
             </DropdownMenuItem>
           )}
 

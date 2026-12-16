@@ -122,6 +122,10 @@ uuids, so one call ships both instances and Coolify queues them rather than buil
 them side by side — the server is fixed at one concurrent build, which is the 2026-09-05
 rule. A push is live nine or ten minutes later, not one.
 
+The workflow fetches Docker Hub's images through `mirror.gcr.io`, because Docker Hub can
+refuse GitHub's shared runners for hours (429, 2026-12-16) and a gate that cannot start
+ships nothing; the Dockerfile and `docker-compose.prod.yml` still name Docker Hub.
+
 **Production runs the image CI tested (since 1.16.0).** The `image` job builds once,
 bakes the commit in (`BLOB_IMAGE_COMMIT`), boots and drives *that* image, and on main
 publishes it as `ghcr.io/magnetoid/blob:<sha>`. `docker-compose.prod.yml` names
@@ -580,6 +584,9 @@ Eight rules the file will not tell you on its own:
   default alone so the import still fails into `lazyOverlay`. `scripts/bundle-budget.mjs`
   fails the build if Base UI's overlay code reaches a first-load chunk, so first-load code
   never imports `ui/dialog`, `ui/alert-dialog`, `ui/dropdown-menu` or `ui/popover`. The
+  dialog's shell paints and scrolls nothing: the first element of its body is the panel
+  (`.dialog`, the lightbox's or the palette's), and one without it is text over the page
+  (`components/dialogPanels.test.ts`). The
   menus and popovers are shadcn's, with Base UI's own trigger, items, keys, dismissal and
   focus return: the shell's four menus since phase 4, and since phase 5 a message's More
   actions (Remind me… is a submenu), the schedule clock, the person card and both emoji

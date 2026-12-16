@@ -45,6 +45,9 @@
 .decisions-filters > select {
   flex: 0 1 auto;
   width: auto;
+  /* A select is as wide as its longest option, which is a channel's whole name. */
+  min-width: 0;
+  max-width: 100%;
 }
 
 .decisions-revoked {

@@ -116,15 +116,6 @@
   margin-right: auto;
 }
 
-.work-kind-pick {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-
 .work-publish-body {
   min-height: 200px;
   resize: vertical;

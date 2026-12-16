@@ -91,6 +91,8 @@
   -webkit-line-clamp: 2;
   line-clamp: 2;
   overflow: hidden;
+  /* A long address breaks, as it does in the message this is a copy of. */
+  overflow-wrap: anywhere;
   font-size: var(--blob-text-sm);
   color: var(--text-4);
 }

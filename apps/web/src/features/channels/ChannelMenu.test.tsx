@@ -55,7 +55,10 @@ function channel(overrides: Partial<ChannelWithState> = {}): ChannelWithState {
   } as ChannelWithState;
 }
 
-function open(overrides: Partial<ChannelWithState> = {}, props: { onOpenRuns?: () => void } = {}) {
+function open(
+  overrides: Partial<ChannelWithState> = {},
+  props: Partial<Record<'onOpenRuns' | 'onCatchUp' | 'onOpenFiles', () => void>> = {},
+) {
   const onOpenDetails = vi.fn();
   render(
     <ChannelMenu
@@ -119,6 +122,28 @@ describe('starring', () => {
     // leave one list half-sortable for no reason the reader could see.
     open({ kind: 'dm', name: null });
     expect(await screen.findByRole('menuitem', { name: 'Star this channel' })).toBeTruthy();
+  });
+});
+
+describe('what the conversation’s header drops on a phone', () => {
+  it('is in its menu', async () => {
+    const onCatchUp = vi.fn();
+    const onOpenFiles = vi.fn();
+    open({}, { onCatchUp, onOpenFiles });
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Catch up' }));
+    expect(onCatchUp).toHaveBeenCalledOnce();
+    cleanup();
+
+    open({}, { onCatchUp, onOpenFiles });
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Files' }));
+    expect(onOpenFiles).toHaveBeenCalledOnce();
+  });
+
+  it('is not in the sidebar’s, which is about a channel that may not be open', async () => {
+    open();
+    await screen.findByRole('menuitem', { name: 'Star this channel' });
+    expect(screen.queryByRole('menuitem', { name: 'Catch up' })).toBeNull();
+    expect(screen.queryByRole('menuitem', { name: 'Files' })).toBeNull();
   });
 });
 

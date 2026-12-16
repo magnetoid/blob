@@ -648,7 +648,11 @@ const INLINE_RULES: InlineRule[] = [
     render: (m, o, key) => <em key={key}>{renderInline(m[1] as string, o)}</em>,
   },
   {
-    pattern: /_([^_\n]+)_/,
+    // Only around words, never inside one: `search_messages, read_file` is two names, and
+    // without the letters on either side being looked at it was an italic with both
+    // underscores gone.
+    pattern:
+      /(?<![\p{L}\p{N}_])_((?:[^_\n]|(?<=[\p{L}\p{N}])_(?=[\p{L}\p{N}]))+)_(?![\p{L}\p{N}_])/u,
     render: (m, o, key) => <em key={key}>{renderInline(m[1] as string, o)}</em>,
   },
   {

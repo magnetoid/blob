@@ -15,6 +15,67 @@
   height: var(--header-height);
   padding: 0 var(--pane-gutter);
   border-bottom: 1px solid var(--hairline-soft);
+  /* Measured by the rules at the foot of this block. Where an engine gives a container
+     layout containment it is a stacking context as well, so it is placed on purpose: the
+     pinned messages hang from this header over the list, and `--z-popover` on them counts
+     only in here. One step above the bars that stick to the list, or "3 new messages"
+     covers the first pin; below a thread's panel and the drop overlay, which cover it. */
+  container: pane-header / inline-size;
+  position: relative;
+  z-index: calc(var(--z-sticky) + 1);
+}
+
+.pane-pins {
+  position: relative;
+}
+
+/* What the conversation's header gives up, in order, so that its name is never the thing
+   that goes. It is asked of the header and not of the window, because a thread, a file,
+   a folded list and the two call buttons each change the room by hundreds of pixels: at
+   1280px with a thread open and calls on, the name was gone and the last button was
+   under the thread.
+
+   First the labels — every button keeps its `title`. */
+@container pane-header (max-width: 740px) {
+  .pane-action-label {
+    display: none;
+  }
+}
+
+@container pane-header (max-width: 968px) {
+  .pane-header:has(> .pane-call-btn) .pane-action-label {
+    display: none;
+  }
+}
+
+/* Then the room between them: 14px of gap becomes 2px, and they pad themselves. The pinned
+   messages hang from their own button until here, where the members to its right pushed
+   them 24px off a phone's left edge; from here they take the header's width instead. */
+@container pane-header (max-width: 520px) {
+  .pane-header > :is(.btn, .pane-pins) {
+    margin-left: -12px;
+  }
+
+  .pane-pins {
+    position: static;
+  }
+
+  .pane-pins > .pinned-panel {
+    right: var(--pane-gutter);
+    left: var(--pane-gutter);
+    width: auto;
+  }
+}
+
+/* Then, where there are calls as well, the two that the channel's own menu also has. */
+@container pane-header (max-width: 440px) {
+  .pane-header .btn {
+    padding-inline: 10px;
+  }
+
+  .pane-header:has(> .pane-call-btn) > .pane-in-menu {
+    display: none;
+  }
 }
 
 .pane-heading {
@@ -28,6 +89,14 @@
   font-size: var(--text-title);
   font-weight: 600;
   letter-spacing: -0.01em;
+  /* One line in a header of one height. A long channel name wrapped on a phone and ran
+     over the bar above it and the tabs below. The line's height is its own, or the box
+     that cuts the name cuts the tails off its letters too. */
+  min-width: 0;
+  overflow: hidden;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .pane-prefix {
