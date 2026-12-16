@@ -175,6 +175,18 @@
       },
       "AddMembersInput": {
         "properties": {
+          "answering": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Answering"
+          },
           "userIds": {
             "items": {
               "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
@@ -1943,6 +1955,11 @@
             },
             "title": "Mygroupids",
             "type": "array"
+          },
+          "ownAgentsAllowed": {
+            "default": false,
+            "title": "Ownagentsallowed",
+            "type": "boolean"
           },
           "recentMentionGroupIds": {
             "items": {
@@ -7464,6 +7481,10 @@
             "title": "Online",
             "type": "boolean"
           },
+          "runtime": {
+            "title": "Runtime",
+            "type": "string"
+          },
           "slug": {
             "title": "Slug",
             "type": "string"
@@ -7477,6 +7498,7 @@
           "id",
           "slug",
           "name",
+          "runtime",
           "status",
           "online",
           "createdAt"
@@ -19850,6 +19872,50 @@
           }
         },
         "summary": "Agent Join Channel",
+        "tags": [
+          "my-agents"
+        ]
+      }
+    },
+    "/api/agents/mine/{agent_id}/connection": {
+      "post": {
+        "description": "A new token and secret for an agent you already have.\n\nBoth are shown once, so a command that was closed, or a computer that was replaced,\nused to mean removing the agent and making another \u2014 and losing its name, its channels\nand what it remembers. The ones before stop working: there is one command for an agent,\nand it is the last one its owner was given. A bridge that is connected stays so until\nit next drops.",
+        "operationId": "reconnect_api_agents_mine__agent_id__connection_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "agent_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+              "title": "Agent Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttachedOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Reconnect",
         "tags": [
           "my-agents"
         ]

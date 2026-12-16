@@ -45,6 +45,10 @@ export function useMentionAutocomplete(
   const everyoneMentions = useStore((s) => s.everyoneMentions);
   const [query, setQuery] = useState<string | null>(null);
   const members = useConversationMembers(channelId);
+  const inAChannel = useStore((s) => {
+    const kind = s.channels[channelId]?.kind;
+    return kind === "public" || kind === "private";
+  });
 
   const candidates = useMemo<MentionCandidate[]>(() => {
     if (query === null) return [];
@@ -70,7 +74,16 @@ export function useMentionAutocomplete(
       (u) =>
         (personRecency.get(u.id) ?? untagged) +
         (members && !members.has(u.id) ? untagged + 1 : 0),
-    ).map((u) => ({ kind: "user", key: u.id, label: u.displayName, user: u }));
+    ).map((u) => ({
+      kind: "user",
+      key: u.id,
+      label: u.displayName,
+      user: u,
+      // Said before it is picked: a mention reaches members alone, and an agent that is
+      // not one answers nothing. A direct message takes nobody new, so there it would
+      // name a problem with no way out of it.
+      ...(inAChannel && members && !members.has(u.id) ? { hint: "not in this channel" } : {}),
+    }));
 
     // Not self-filtered, unlike people above. Excluding yourself from a list of people
     // is right — you do not mention yourself — and exactly wrong for a group you are
@@ -100,7 +113,7 @@ export function useMentionAutocomplete(
     // row is what Enter takes, so the two broadcasts go last, even when what was typed
     // matches them best: a keystroke should never notify a whole channel by default.
     return [...people, ...groups, ...specials];
-  }, [query, users, groupsById, currentUser, recentUserIds, recentGroupIds, members, everyoneMentions]);
+  }, [query, users, groupsById, currentUser, recentUserIds, recentGroupIds, members, inAChannel, everyoneMentions]);
 
   function apply(name: string) {
     const node = textareaRef.current;

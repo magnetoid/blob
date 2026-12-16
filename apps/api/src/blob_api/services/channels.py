@@ -532,6 +532,45 @@ async def leave(session: AsyncSession, channel_id: str, user_id: str) -> None:
     )
 
 
+async def announce_membership(
+    session: AsyncSession,
+    after: Any,
+    *,
+    workspace_id: str,
+    channel_id: str,
+    bot_id: str,
+    joined: bool,
+) -> None:
+    """Tell the channel an app or agent was just put into it, or taken out.
+
+    What `POST /channels/{id}/members` says of a person. Without it the member list, the
+    header's count and who `@` offers first stayed as they were until each client happened
+    to reload — so somebody who had just added their agent was told it was not there.
+
+    For a bot alone: a person who joins also has open sockets to subscribe and a sidebar
+    waiting for the channel, and a bot has neither.
+    """
+    # Imported here rather than at module scope: both reach back into services.
+    from ..lib.queue import enqueue, fire_and_forget
+    from ..plugins import events as plugin_events
+    from ..realtime import hub
+
+    event = "member.joined" if joined else "member.left"
+    await plugin_events.emit(
+        session,
+        workspace_id=workspace_id,
+        event=event,
+        channel_id=channel_id,
+        payload={"channelId": channel_id, "userId": bot_id},
+    )
+
+    def broadcast() -> None:
+        hub.to_channel(channel_id, {"t": event, "channelId": channel_id, "userId": bot_id})
+        fire_and_forget(enqueue("deliver_plugin_events"))
+
+    after.add(broadcast)
+
+
 def dm_key(user_ids: list[str]) -> str:
     """DMs are addressed by their member set, so opening one twice returns one channel."""
     sorted_ids = sorted(set(user_ids))

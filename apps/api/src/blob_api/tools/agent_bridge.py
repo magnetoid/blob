@@ -96,8 +96,8 @@ REFUSED_RETRY_SEC = 5 * 60.0
 
 #: Said when Blob gives no reason, which is when the token is what it refused.
 REFUSED = (
-    "it was removed, switched off, or given a new token. If Blob still lists it, an admin "
-    "can switch it back on; if not, add it again and run the command you get there."
+    "it was removed, switched off, or given a new command. If it is still in Blob, under "
+    "Settings, My agents, press Connect there and run the command you get; if not, add it again."
 )
 
 #: How often to look again for an agent that is not ready, and how long one knock may take.

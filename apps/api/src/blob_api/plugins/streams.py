@@ -38,7 +38,8 @@ def read_budget() -> int:
     return settings.AGUI_MAX_BYTES + as_base64
 
 
-#: What the card says when a socket agent is not there to take the run.
+#: What a run ends with when a socket agent is not there to take it. The client knows it by
+#: these words (`AGENT_NOT_CONNECTED` in protocol.ts), and offers the owner to connect it.
 NOT_CONNECTED = "that agent is not connected right now"
 
 

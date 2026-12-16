@@ -514,6 +514,9 @@ export interface Bootstrap {
   everyoneMentions?: 'everyone' | 'admins';
   /** Whether the server has a speech service for voice messages (M3 · B2). */
   transcriptionEnabled?: boolean;
+  /** Whether you may connect an agent of your own here: the app policy allows agents that
+   * dial in, and you are not a guest. */
+  ownAgentsAllowed?: boolean;
   /**
    * Whom you tagged most recently, newest first, each once and never yourself — read off
    * your own last messages. The `@` picker ranks a tie on how well a name matches by

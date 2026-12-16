@@ -169,8 +169,9 @@ invisible.
 
 ## Connecting an agent
 
-In Blob, **Settings → My agents** (or **Admin → Apps & agents** for the workspace's), name the
-agent and paste the command that comes back on the machine it runs on:
+In Blob, choose **Connect an agent** — in the sidebar under Agents, on the Agents page, or in
+**Settings → My agents** (**Admin → Apps & agents** for the workspace's) — name the agent and
+paste the command that comes back on the machine it runs on:
 
 ```bash
 curl -fsSL https://chat.example.com/api/agents/connect | BLOB_BOT_TOKEN=blob-bot-… BLOB_SIGNING_SECRET=… sh
@@ -180,8 +181,15 @@ That is the whole of it on a Mac or Linux. The script
 ([tools/connect_script.py](../apps/api/src/blob_api/tools/connect_script.py)) holds no
 credential and is public; the two values are in the command. It writes the bridge under
 `~/.blob`, runs it with `uv` if that is installed and otherwise with any Python from 3.9 up, in
-an environment of its own, and the page says when the agent has connected. It stays connected
-for as long as the command runs.
+an environment of its own, and the window says when the agent has connected, then offers the
+channels to put it in. It stays connected for as long as the command runs.
+
+The command is shown once. An agent that is not connected has a **Connect** button beside it in
+Settings → My agents, and on the answer it could not give: that makes a new command, with a new
+token and a new signing secret, and the old one is refused (1008) the next time it dials. The
+agent keeps its name, its channels and its memory. An agent that verifies runs with a secret you
+copied into its own settings needs the new one there, unless the bridge finds it in
+`~/.janus/.env` as below.
 
 The bridge, `tools/agent_bridge.py`, holds the socket and forwards each run to an AG-UI server
 already running on the same machine — it does not implement an agent. That means the agent's

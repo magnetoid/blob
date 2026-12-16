@@ -670,7 +670,7 @@ async def app_join_channel(
     request: Request,
     admin: SessionUser = Depends(require_admin),
 ) -> OkOut:
-    async with transaction() as (session, _after):
+    async with transaction() as (session, after):
         plugin = await registry.by_id(session, plugin_id, admin.workspace_id)
         bot_id = await registry.bot_user_id(session, plugin.id)
         if not bot_id:
@@ -679,6 +679,14 @@ async def app_join_channel(
         # cannot see would be a way to read a channel you were not in.
         await channel_service.assert_channel_access(session, admin.id, channel_id)
         await channel_service.join(session, channel_id, bot_id)
+        await channel_service.announce_membership(
+            session,
+            after,
+            workspace_id=admin.workspace_id,
+            channel_id=channel_id,
+            bot_id=bot_id,
+            joined=True,
+        )
         await audit_service.record(
             session,
             actor_for(request, admin),
@@ -697,13 +705,21 @@ async def app_leave_channel(
     request: Request,
     admin: SessionUser = Depends(require_admin),
 ) -> OkOut:
-    async with transaction() as (session, _after):
+    async with transaction() as (session, after):
         plugin = await registry.by_id(session, plugin_id, admin.workspace_id)
         bot_id = await registry.bot_user_id(session, plugin.id)
         if not bot_id:
             raise bad_request("That app has no bot to remove.", code="no_bot")
         await channel_service.assert_channel_access(session, admin.id, channel_id)
         await channel_service.leave(session, channel_id, bot_id)
+        await channel_service.announce_membership(
+            session,
+            after,
+            workspace_id=admin.workspace_id,
+            channel_id=channel_id,
+            bot_id=bot_id,
+            joined=False,
+        )
         await audit_service.record(
             session,
             actor_for(request, admin),

@@ -40,6 +40,7 @@ from . import channels as channel_service
 from . import commands as command_service
 from . import handles as handle_service
 from . import mention_recency as recency_service
+from . import policies as policy_service
 from . import retention as retention_service
 from . import saved as saved_service
 from . import seeded
@@ -119,6 +120,7 @@ async def bootstrap(session: AsyncSession, user: SessionUser) -> Bootstrap:
     muted_group_ids = await group_service.muted_group_ids_for_user(session, user.id)
     tagged = await recency_service.recent_mentions(session, user.id)
     instance_admin = await workspace_service.is_instance_admin(session, user.email)
+    policy = await policy_service.effective_for(session, user.workspace_id)
 
     return Bootstrap(
         workspace=to_workspace(workspace),
@@ -176,6 +178,7 @@ async def bootstrap(session: AsyncSession, user: SessionUser) -> Bootstrap:
         everyone_mentions=typed.everyone_mentions,
         retention=_retention_notice(typed, await retention_service.is_held(session, user.id)),
         transcription_enabled=stt.configured(),
+        own_agents_allowed=policy.may_connect_socket_agents and not user.is_guest,
         recent_mention_user_ids=tagged.user_ids,
         recent_mention_group_ids=tagged.group_ids,
     )

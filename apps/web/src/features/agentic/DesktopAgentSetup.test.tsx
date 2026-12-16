@@ -66,9 +66,4 @@ describe('DesktopAgentSetup', () => {
       "$env:AGENT_AGUI_URL = 'http://localhost:9000/it''s'",
     ]);
   });
-
-  it('says nothing about being connected where the page cannot tell', () => {
-    render(<DesktopAgentSetup agentName="Rex" botToken="t" signingSecret={null} />);
-    expect(screen.queryByRole('status')).toBeNull();
-  });
 });

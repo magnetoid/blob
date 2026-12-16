@@ -7,15 +7,20 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { api, type AgentMemory, type MyAgent } from '../../lib/api.ts';
-import * as navigation from '../../lib/navigation.ts';
 import { useStore } from '../../lib/store.ts';
+import { loadConnectAgent } from '../agentic/useConnectAgent.tsx';
 import { MyAgentsSection } from './MyAgentsSection.tsx';
+import '../../test/overlayChunk.ts';
+
+// The window is a module of its own; here before the first press that asks for it.
+await loadConnectAgent();
 
 const AGENT = {
   id: 'p1',
   name: 'Pip',
   slug: 'pip',
   description: '',
+  runtime: 'socket',
   status: 'enabled',
   online: true,
   botUserId: 'b1',
@@ -39,6 +44,7 @@ beforeEach(() => {
   cleanup();
   vi.restoreAllMocks();
   useStore.setState({
+    ownAgentsAllowed: true,
     channels: { c1: { id: 'c1', kind: 'public', name: 'general', membership: {} } },
     channelTitle: (channel: { name: string | null }) => `#${channel.name}`,
   } as never);
@@ -166,93 +172,46 @@ async function agentRows() {
 }
 
 describe('connecting an agent', () => {
-  it('registers it under a name of three letters or more, and hands over its setup', async () => {
-    const attach = vi.spyOn(api.agents, 'attach').mockResolvedValue({
-      agent: { ...AGENT, name: 'Rex' },
-      botToken: 'tok-1',
-      signingSecret: 'sig-1',
-    } as never);
-    render(<MyAgentsSection onError={vi.fn()} isOwner={false} />);
-
-    const name = await screen.findByRole('textbox', { name: 'Agent name' });
-    const get = screen.getByRole<HTMLButtonElement>('button', { name: 'Get the command' });
-    fireEvent.change(name, { target: { value: 'Re' } });
-    expect(get.disabled).toBe(true);
-
-    fireEvent.change(name, { target: { value: 'Rex' } });
-    expect(get.disabled).toBe(false);
-    fireEvent.keyDown(name, { key: 'Enter' });
-    await waitFor(() => expect(attach).toHaveBeenCalledWith('Rex'));
-
-    // The setup is the old stylesheet's markup, so it sits in an island of its own.
-    const command = await screen.findByText(/^curl .*BLOB_BOT_TOKEN=tok-1/);
-    expect(command.closest('[data-legacy]')).not.toBeNull();
-    expect((name as HTMLInputElement).value).toBe('');
-  });
-
-  it('says when the agent has connected, and opens a conversation with it', async () => {
-    const rex = { ...AGENT, id: 'p2', name: 'Rex', botUserId: 'b2', online: false };
-    const mine = vi.spyOn(api.agents, 'mine');
-    mine.mockResolvedValue({ agents: [AGENT, rex] });
-    vi.spyOn(api.agents, 'attach').mockResolvedValue({
-      agent: rex,
-      botToken: 'tok-1',
-      signingSecret: 'sig-1',
-    } as never);
-    const open = vi.spyOn(navigation, 'showDirectMessage').mockResolvedValue();
+  it('opens the one window that does it, and looks again once it is closed', async () => {
     render(<MyAgentsSection onError={vi.fn()} isOwner={false} />);
     await agentRows();
+    const asked = vi.mocked(api.agents.mine).mock.calls.length;
 
-    vi.useFakeTimers({ shouldAdvanceTime: true });
-    try {
-      fireEvent.change(screen.getByRole('textbox', { name: 'Agent name' }), {
-        target: { value: 'Rex' },
-      });
-      fireEvent.click(screen.getByRole('button', { name: 'Get the command' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Connect an agent' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Connect your agent' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
 
-      expect((await screen.findByText(/Waiting for Rex/)).getAttribute('role')).toBe('status');
-      // Another agent of yours being connected is not this one being connected.
-      await vi.advanceTimersByTimeAsync(3500);
-      expect(screen.getByText(/Waiting for Rex/)).toBeTruthy();
-
-      mine.mockResolvedValue({ agents: [AGENT, { ...rex, online: true }] });
-      await vi.advanceTimersByTimeAsync(3500);
-      const message = await screen.findByRole('button', { name: 'Message Rex' });
-
-      // It stops asking once there is nothing left to wait for.
-      const asked = mine.mock.calls.length;
-      await vi.advanceTimersByTimeAsync(10_000);
-      expect(mine.mock.calls.length).toBe(asked);
-
-      fireEvent.click(message);
-      expect(open).toHaveBeenCalledWith('b2');
-    } finally {
-      vi.useRealTimers();
-    }
+    await waitFor(() =>
+      expect(vi.mocked(api.agents.mine).mock.calls.length).toBeGreaterThan(asked),
+    );
   });
 
-  it('takes the command away with the agent it was for', async () => {
-    const mine = vi.spyOn(api.agents, 'mine').mockResolvedValue({ agents: [AGENT] });
-    vi.spyOn(api.agents, 'attach').mockResolvedValue({
-      agent: AGENT,
-      botToken: 'tok-1',
-      signingSecret: 'sig-1',
-    } as never);
-    vi.spyOn(api.agents, 'detach').mockImplementation(async () => {
-      mine.mockResolvedValue({ agents: [] });
-      return { ok: true } as never;
+  it('offers to connect one that is not connected, and not one that is', async () => {
+    const away = { ...AGENT, id: 'p2', name: 'Rex', online: false };
+    vi.mocked(api.agents.mine).mockResolvedValue({ agents: [AGENT, away] });
+    render(<MyAgentsSection onError={vi.fn()} isOwner={false} />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Connect Rex' }));
+    expect(await screen.findByRole('dialog', { name: 'Connect Rex' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Connect Pip' })).toBeNull();
+  });
+
+  it('says nothing of a connection for an agent Blob calls itself', async () => {
+    vi.mocked(api.agents.mine).mockResolvedValue({
+      agents: [{ ...AGENT, runtime: 'external', online: false }],
     });
     render(<MyAgentsSection onError={vi.fn()} isOwner={false} />);
-    fireEvent.change(await screen.findByRole('textbox', { name: 'Agent name' }), {
-      target: { value: 'Pip' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: 'Get the command' }));
-    await screen.findByText(/^curl .*BLOB_BOT_TOKEN=tok-1/);
+    const [row] = await agentRows();
+    expect(within(row!).queryByText(/connected/)).toBeNull();
+    expect(within(row!).queryByRole('button', { name: 'Connect Pip' })).toBeNull();
+  });
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Remove' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Remove Pip' }));
-
-    await waitFor(() => expect(screen.queryByText(/^curl /)).toBeNull());
+  it('offers nothing where the server lets none in, and says so', async () => {
+    useStore.setState({ ownAgentsAllowed: false });
+    vi.mocked(api.agents.mine).mockResolvedValue({ agents: [] });
+    render(<MyAgentsSection onError={vi.fn()} isOwner={false} />);
+    expect(await screen.findByText(/does not let agents connect/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Connect an agent' })).toBeNull();
   });
 });
 

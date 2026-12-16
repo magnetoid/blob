@@ -33,8 +33,10 @@ export const channels = {
   archive: (id: string) => post<{ ok: true }>(`/api/channels/${id}/archive`),
   members: (id: string) =>
     get<{ userIds: string[] }>(`/api/channels/${id}/members`),
-  addMembers: (id: string, userIds: string[]) =>
-    post<{ ok: true }>(`/api/channels/${id}/members`, { userIds }),
+  /** `answering` is a message of your own that named an agent before it was here: added
+   *  now, it answers it. */
+  addMembers: (id: string, userIds: string[], answering?: string) =>
+    post<{ ok: true }>(`/api/channels/${id}/members`, { userIds, answering }),
   setMembership: (
     id: string,
     input: { notifyLevel?: NotifyLevel; isStarred?: boolean },

@@ -10,6 +10,8 @@ import { SidebarProvider } from '../../components/ui/sidebar.tsx';
 import { Sidebar } from './Sidebar.tsx';
 import { ChannelMenu } from './lazyMenus.ts';
 import { useStore } from '../../lib/store.ts';
+import { loadConnectAgent } from '../agentic/useConnectAgent.tsx';
+import '../../test/overlayChunk.ts';
 
 afterEach(cleanup);
 
@@ -28,6 +30,7 @@ const { navigate } = await import('../../lib/router.ts');
 // collected, as `test/overlayChunk.ts` loads the overlay chunk, so a first press does not
 // pay for a cold import that a busy machine can stretch past `findBy`'s second.
 await ChannelMenu.preload();
+await loadConnectAgent();
 
 beforeEach(() => {
   route.path = '/';
@@ -39,6 +42,7 @@ const MATE = { id: 'u2', kind: 'human', displayName: 'Ana', deactivated: false }
 
 function seed() {
   useStore.setState({
+    ownAgentsAllowed: false,
     workspaceName: 'Imba',
     currentUser: { ...ME, role: 'owner' },
     users: { u1: ME, u2: MATE },
@@ -382,10 +386,30 @@ describe('agents have their own section', () => {
     expect(within(section).getByRole('button', { name: 'New message' })).toBeTruthy();
   });
 
-  it('shows no Agents heading in a workspace that has none', () => {
-    // A server with no model installs no built-in agent, and an empty shelf labelled
-    // "Agents" would advertise a feature that is off.
+  it('shows no Agents heading where there is none and no way to bring one', () => {
+    // An empty shelf labelled "Agents" would advertise a feature that is off.
     seed();
+    useStore.setState({ ownAgentsAllowed: false });
+    draw();
+
+    expect(screen.queryByText('Agents')).toBeNull();
+  });
+
+  it('ends the group with the way to connect one of your own, even before there is any', async () => {
+    seed();
+    useStore.setState({ ownAgentsAllowed: true });
+    draw();
+
+    fireEvent.click(within(groupOf('Agents')).getByRole('button', { name: 'Connect an agent' }));
+    expect(await screen.findByRole('dialog', { name: 'Connect your agent' })).toBeTruthy();
+  });
+
+  it('offers a guest no agents at all', () => {
+    seed();
+    useStore.setState((s) => ({
+      ownAgentsAllowed: true,
+      currentUser: { ...s.currentUser, role: 'guest' },
+    }) as never);
     draw();
 
     expect(screen.queryByText('Agents')).toBeNull();

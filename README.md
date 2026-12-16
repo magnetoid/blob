@@ -203,9 +203,10 @@ sequenceDiagram
   Agents also keep notes in plain words — remember, recall, forget — that the person they
   belong to (or an admin, for a conversation's) can read, reword and remove.
   ([ADR 0024](.torsor/architecture/decisions/0024-what-an-agent-remembers-is-somebodys.md))
-- **Bring your own** — any member connects an agent from their laptop under *My agents* by
-  pasting one command: the agent dials in from behind NAT, and it is theirs from the
-  first mention. Admins can register one at an HTTPS address, or have Blob deploy one from
+- **Bring your own** — any member connects an agent from their laptop with *Connect an
+  agent* in the sidebar: a name, one command to paste, and the channels it should be in.
+  It dials in from behind NAT and is theirs from the first mention. Ask it somewhere it is
+  not, and Blob offers to add it and has it answer. Admins can register one at an HTTPS address, or have Blob deploy one from
   a repository where the server allows it.
 
 **Janus comes with it.** Blob ships with [Janus](https://github.com/magnetoid/Janus-Agent),

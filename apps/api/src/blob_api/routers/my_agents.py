@@ -66,6 +66,9 @@ class MyAgentOut(CamelModel):
     slug: str
     name: str
     description: str | None = None
+    #: `socket` for one that dials in. Anything else an admin installed and handed over:
+    #: Blob calls it, so there is no command to run and nothing to be holding.
+    runtime: str
     status: str
     #: Whether the agent is holding its connection right now.
     online: bool
@@ -248,6 +251,41 @@ async def attach(
     )
 
 
+@router.post("/mine/{agent_id}/connection", response_model=AttachedOut)
+async def reconnect(
+    agent_id: IdParam, request: Request, user: SessionUser = Depends(require_recent_member)
+) -> AttachedOut:
+    """A new token and secret for an agent you already have.
+
+    Both are shown once, so a command that was closed, or a computer that was replaced,
+    used to mean removing the agent and making another — and losing its name, its channels
+    and what it remembers. The ones before stop working: there is one command for an agent,
+    and it is the last one its owner was given. A bridge that is connected stays so until
+    it next drops.
+    """
+    await consume("agent_attach", user.id)
+    async with transaction() as (session, _after):
+        policy = await policy_service.effective_for(session, user.workspace_id)
+        if not policy.may_connect_socket_agents:
+            raise policy_service.refuse_socket_agent()
+        row = await agent_service.owned(session, user, agent_id)
+        if row.runtime != "socket":
+            # Its token is in whatever Blob calls, and revoking that would cut it off.
+            raise bad_request("That agent does not connect from your computer.", code="no_socket")
+        await registry.revoke_tokens(session, agent_id)
+        token = await registry.mint_token(session, agent_id)
+        secret = await registry.rotate_secret(session, agent_id, user.workspace_id)
+        await audit_service.record(
+            session,
+            actor_for(request, user),
+            "agent.reconnected",
+            target_type="plugin",
+            target_id=agent_id,
+            metadata={"slug": row.slug, "name": row.name},
+        )
+    return AttachedOut(agent=await _out(row), bot_token=token, signing_secret=secret)
+
+
 @router.delete("/mine/{agent_id}", response_model=OkOut)
 async def detach(
     agent_id: IdParam, request: Request, user: SessionUser = Depends(current_user)
@@ -295,7 +333,7 @@ async def agent_join_channel(
     request: Request,
     user: SessionUser = Depends(current_user),
 ) -> OkOut:
-    async with transaction() as (session, _after):
+    async with transaction() as (session, after):
         row = await agent_service.owned(session, user, agent_id)
         bot_id = await registry.bot_user_id(session, str(row.id))
         if not bot_id:
@@ -306,6 +344,14 @@ async def agent_join_channel(
             session, user.id, channel_id, require_member=True
         )
         await channel_service.join(session, channel_id, bot_id)
+        await channel_service.announce_membership(
+            session,
+            after,
+            workspace_id=user.workspace_id,
+            channel_id=channel_id,
+            bot_id=bot_id,
+            joined=True,
+        )
         await audit_service.record(
             session,
             actor_for(request, user),
@@ -324,7 +370,7 @@ async def agent_leave_channel(
     request: Request,
     user: SessionUser = Depends(current_user),
 ) -> OkOut:
-    async with transaction() as (session, _after):
+    async with transaction() as (session, after):
         row = await agent_service.owned(session, user, agent_id)
         bot_id = await registry.bot_user_id(session, str(row.id))
         if not bot_id:
@@ -333,6 +379,14 @@ async def agent_leave_channel(
             session, user.id, channel_id, require_member=True
         )
         await channel_service.leave(session, channel_id, bot_id)
+        await channel_service.announce_membership(
+            session,
+            after,
+            workspace_id=user.workspace_id,
+            channel_id=channel_id,
+            bot_id=bot_id,
+            joined=False,
+        )
         await audit_service.record(
             session,
             actor_for(request, user),
@@ -350,6 +404,7 @@ async def _out(row: Any) -> MyAgentOut:
         slug=row.slug,
         name=row.name,
         description=row.description,
+        runtime=row.runtime,
         status=row.status,
         online=await gateway.is_online(str(row.id)),
         bot_user_id=str(row.bot_user_id) if row.bot_user_id else None,

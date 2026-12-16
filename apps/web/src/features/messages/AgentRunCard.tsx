@@ -11,7 +11,7 @@
  * that failed or was refused, one waiting for an answer — keeps the card.
  */
 
-import { memo, useState, type FormEvent } from 'react';
+import { memo, useState, type ComponentType, type FormEvent } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import type {
   AgentRunCard as RunCard,
@@ -19,6 +19,7 @@ import type {
   AgentRunSeen,
   AgentRunView,
 } from '@blob/shared';
+import { AGENT_NOT_CONNECTED } from '@blob/shared';
 import { api, ApiError } from '../../lib/api.ts';
 import { formatMoment, formatTokens } from '../../lib/format.ts';
 import { useStore } from '../../lib/store.ts';
@@ -41,6 +42,13 @@ interface Props {
    * like the row's own actions, or every finished run would cost a press of Tab.
    */
   isTabStop?: boolean;
+  /**
+   * What to offer beside a run that failed, in the conversation: the way to connect an
+   * agent of yours that was not there. Handed in by the list rather than imported, because
+   * the consoles draw this card too, and the window behind it is no part of them — imported
+   * here, it split the first load's chunk and cost it 3 KB.
+   */
+  OnFailed?: ComponentType<{ run: AgentRunView }>;
 }
 
 /**
@@ -51,11 +59,12 @@ export const AgentRunCard = memo(function AgentRunCard({
   run,
   compact = false,
   isTabStop = true,
+  OnFailed,
 }: Props) {
   return compact && (run.status === 'succeeded' || run.status === 'cancelled') ? (
     <RunLine run={run} isTabStop={isTabStop} />
   ) : (
-    <FullCard run={run} />
+    <FullCard run={run} OnFailed={OnFailed} />
   );
 });
 
@@ -68,12 +77,15 @@ export const AgentRunCardById = memo(function AgentRunCardById({
   runId,
   compact = false,
   isTabStop = true,
+  OnFailed,
 }: Omit<Props, 'run'> & { runId: string }) {
   const run = useRun(runId);
-  return run ? <AgentRunCard run={run} compact={compact} isTabStop={isTabStop} /> : null;
+  return run ? (
+    <AgentRunCard run={run} compact={compact} isTabStop={isTabStop} OnFailed={OnFailed} />
+  ) : null;
 });
 
-function FullCard({ run }: { run: AgentRunView }) {
+function FullCard({ run, OnFailed }: Pick<Props, 'run' | 'OnFailed'>) {
   const [stopping, setStopping] = useState(false);
   const yours = useStore((s) => s.currentUser?.id === run.initiatedByUserId);
 
@@ -143,6 +155,7 @@ function FullCard({ run }: { run: AgentRunView }) {
             {stopping ? 'Stopping…' : 'Stop'}
           </button>
         )}
+        {run.status === 'failed' && OnFailed && <OnFailed run={run} />}
       </div>
 
       {/* A bar, not a percentage: the model decides how many steps there are while it
@@ -163,7 +176,8 @@ function FullCard({ run }: { run: AgentRunView }) {
       <ChainLine run={run} />
 
       {card && <RunWork card={card} />}
-      {!running && run.seen && <SeenLine seen={run.seen} />}
+      {/* What was made ready for an agent that was not there was seen by nobody. */}
+      {!running && run.seen && run.error !== AGENT_NOT_CONNECTED && <SeenLine seen={run.seen} />}
 
       {/* What it is writing, as it writes it. A draft, set apart from the answer it will
           become: the message is posted once, finished, and this goes when it is. Plain
@@ -482,6 +496,8 @@ function statusLabel(run: AgentRunView, yours: boolean): string {
         .filter(Boolean)
         .join(' · ');
     case 'failed':
+      // Nothing went wrong with the answer: nobody was there to give one.
+      if (run.error === AGENT_NOT_CONNECTED) return 'is not connected';
       return run.error ? `failed — ${run.error}` : 'failed';
     case 'cancelled':
       return 'stopped';

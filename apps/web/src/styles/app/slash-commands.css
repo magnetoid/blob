@@ -43,6 +43,19 @@
   font-size: var(--blob-text-xs);
 }
 
+/* What can be done about it, in the note: one press, or none. */
+.ephemeral-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+.ephemeral-actions .ephemeral-meta {
+  margin: 0 0 0 auto;
+}
+
 .ephemeral-dismiss {
   border: 0;
   background: transparent;

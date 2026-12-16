@@ -100,6 +100,7 @@
 
   .btn,
   .menu-item,
+  button.member-row,
   .pane-name-trigger,
   .thread-summary {
     min-height: 44px;

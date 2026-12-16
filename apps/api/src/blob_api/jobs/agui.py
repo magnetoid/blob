@@ -58,7 +58,7 @@ from .agui_outcome import refuse, run_one
 log = logging.getLogger("blob.jobs.agui")
 
 
-async def _claim(message_id: str) -> bool:
+async def _claim(message_id: str, late: list[str] | None = None) -> bool:
     """Best-effort lease so a duplicate enqueue does not even read the trigger twice.
 
     The run row is what actually prevents a second run: `agent_runs.start` writes at most
@@ -67,7 +67,10 @@ async def _claim(message_id: str) -> bool:
     and still cannot run the same agent twice.
     """
     try:
-        claimed = await redis.set(f"agui:run:{message_id}", "1", nx=True, ex=300)
+        # A lease of its own for agents that were added late: the message's was taken by
+        # the job that found them absent, moments ago.
+        whose = ":".join([message_id, *sorted(late or [])])
+        claimed = await redis.set(f"agui:run:{whose}", "1", nx=True, ex=300)
         return bool(claimed)
     except Exception:
         log.warning("could not take the agui run lease", exc_info=True)
@@ -91,9 +94,11 @@ async def _trigger(session: Any, message_id: str) -> Any:
     ).first()
 
 
-async def handle_agui_run(message_id: str, parent_run_id: str | None = None) -> None:
+async def handle_agui_run(
+    message_id: str, parent_run_id: str | None = None, late: list[str] | None = None
+) -> None:
     try:
-        await _run(message_id, parent_run_id)
+        await _run(message_id, parent_run_id, late)
     except Exception:
         # Nothing above this catches. The job is registered with one try, so arq would
         # not re-run the agent either way; this keeps the failure in our log.
@@ -143,8 +148,10 @@ async def expire_agent_decisions() -> int:
     return len(expired)
 
 
-async def _run(message_id: str, parent_run_id: str | None = None) -> None:
-    if not await _claim(message_id):
+async def _run(
+    message_id: str, parent_run_id: str | None = None, late: list[str] | None = None
+) -> None:
+    if not await _claim(message_id, late):
         return
 
     async with session_scope() as session:
@@ -179,6 +186,9 @@ async def _run(message_id: str, parent_run_id: str | None = None) -> None:
 
         # A resume runs the one agent that asked, whatever else the answer mentions.
         mentioned = [resume_bot] if resume_bot else list(trigger.mention_user_ids or [])
+        if late is not None:
+            # Added since, and asked now. Everybody else the message reached has had it.
+            mentioned = [bot_id for bot_id in map(str, mentioned) if bot_id in late]
         listeners = (
             await listeners_for(
                 session, workspace_id=trigger.workspace_id, mention_user_ids=mentioned
@@ -197,7 +207,7 @@ async def _run(message_id: str, parent_run_id: str | None = None) -> None:
         # Only for a person's own message. An agent's reply in a two-member room is never
         # a trigger here, which is what keeps two agents from talking to each other for
         # ever in a DM that happens to hold them both.
-        if chain.is_root:
+        if chain.is_root and late is None:
             personal = await personal_agent_for(
                 session, workspace_id=trigger.workspace_id, channel_id=trigger.channel_id
             )

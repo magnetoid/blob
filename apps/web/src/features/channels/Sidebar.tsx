@@ -65,6 +65,7 @@ import {
   TaskIcon,
   VideoIcon,
 } from '../../components/Icon.tsx';
+import { useConnectAgent } from '../agentic/useConnectAgent.tsx';
 import { CreateChannelDialog } from './CreateChannelDialog.tsx';
 import { NewMessageDialog } from './NewMessageDialog.tsx';
 import { ChannelMenu, SectionMenu } from './lazyMenus.ts';
@@ -146,6 +147,8 @@ export function Sidebar() {
 
   const [creating, setCreating] = useState(false);
   const [composing, setComposing] = useState(false);
+  const ownAgentsAllowed = useStore((s) => s.ownAgentsAllowed);
+  const { connect: connectAgent, dialog: connectAgentDialog } = useConnectAgent();
   // Your own sections (M3 · B3) come first, and what is in one leaves the lists below.
   const sections = useStore((s) => s.currentUser?.prefs?.sidebarSections ?? NO_SECTIONS);
   const inSections = useMemo(() => sectioned(sections), [sections]);
@@ -361,8 +364,9 @@ export function Sidebar() {
                 mixed into the direct messages, because "who is in this workspace" reads
                 differently when some of them are programs — and because an agent that is
                 working right now is worth seeing without opening anything. Hidden entirely
-                when a workspace has none, so a server with no model shows no empty shelf. */}
-            {!isGuest && agents.length + agentDms.length > 0 && (
+                where there is none and no way to bring one; otherwise it ends, like Channels,
+                with the way to add to it. */}
+            {!isGuest && (ownAgentsAllowed || agents.length + agentDms.length > 0) && (
               <SidebarGroup className="px-1">
                 {!folded && (
                   <>
@@ -427,6 +431,14 @@ export function Sidebar() {
                         onSelect={() => void openDm(agent.id)}
                       />
                     ))}
+                  {ownAgentsAllowed && (
+                    <ActionRow
+                      label="Connect an agent"
+                      icon={<PlusIcon size="sm" />}
+                      folded={folded}
+                      onSelect={() => connectAgent()}
+                    />
+                  )}
                 </SidebarMenu>
               </SidebarGroup>
             )}
@@ -511,6 +523,7 @@ export function Sidebar() {
       <DialogPresence when={composing}>
         {() => <NewMessageDialog onClose={() => setComposing(false)} />}
       </DialogPresence>
+      {connectAgentDialog}
     </>
   );
 }

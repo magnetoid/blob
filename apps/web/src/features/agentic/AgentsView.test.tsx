@@ -186,4 +186,19 @@ describe('the page', () => {
     render(<AgentsView />);
     await waitFor(() => expect(screen.getByText('No agents you can ask yet')).toBeTruthy());
   });
+
+  it('offers to connect one of your own, only where the server lets one in', async () => {
+    vi.mocked(api.agents.list).mockResolvedValue({ agents: [] } as never);
+    useStore.setState({ ownAgentsAllowed: true });
+    const { unmount } = render(<AgentsView />);
+    expect(await screen.findByText(/connect one from your own computer/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Connect an agent' })).toBeTruthy();
+    unmount();
+
+    useStore.setState({ ownAgentsAllowed: false });
+    render(<AgentsView />);
+    expect(await screen.findByText('No agents you can ask yet')).toBeTruthy();
+    expect(screen.queryByText(/your own computer/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Connect an agent' })).toBeNull();
+  });
 });

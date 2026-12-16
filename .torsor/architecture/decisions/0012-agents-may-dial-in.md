@@ -101,3 +101,25 @@ it (`tools/connect_script.py`).
   would not help; nobody without a good token is told.
 - **An older setup is never taken offline by the new check.** With no terminal attached, an agent
   that answers the knock with a no is logged and connected anyway.
+
+## Addendum, 2026-12-16: one window, and an agent that was not there
+
+Connecting ended at a connected agent that sat in no channel, heard no mention, and, once its
+terminal closed, could only be removed and made again. One window (`ConnectAgentDialog.tsx`) now
+goes from the name to the channels, and the two silences have a way out of them.
+
+- **A command can be replaced** (`POST /api/agents/mine/{id}/connection`). It mints a new token,
+  revokes the others and rotates the signing secret, so a command left on a computer somebody no
+  longer has stops working. It is lasting reach, so it asks for a recent sign-in like the first.
+  It is never done by opening the window: an agent asleep with its laptop comes back by itself,
+  and would be locked out of it.
+- **A mention of an agent that is not in the channel is still silent to the channel.** Whose
+  agent it is, and that it exists, are not the room's business. The person who wrote it is told,
+  by their own client, and only of agents that would answer them.
+- **Added because of a question, it answers that question.** `AddMembersInput.answering` names a
+  message of the caller's own in that channel which mentioned the agents being added, and the run
+  job takes it up for those agents alone. Nobody can have an agent answer another person's words
+  that way, and an agent that already answered does not answer twice: the run row says so.
+- **`NOT_CONNECTED` is matched by its words** on the client (`AGENT_NOT_CONNECTED`, held equal by
+  `test_protocol_parity.py`). A field on the run saying "its owner may connect it" would have
+  told the whole channel whose agent it is, so the asker's client looks among their own instead.

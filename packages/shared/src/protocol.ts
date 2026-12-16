@@ -141,6 +141,10 @@ export type ClientFrame =
   /** Which channel the user is looking at — used to suppress redundant pushes. */
   | { t: 'channel.focus'; channelId: string | null };
 
+/** The error of a run whose agent dials in and was not there to take it. The card says it in
+ * its own words and offers the agent's owner the way to connect it again. */
+export const AGENT_NOT_CONNECTED = 'that agent is not connected right now';
+
 export const WS_PATH = '/ws';
 /** Client heartbeat interval; the server drops a connection after 2 missed beats. */
 export const HEARTBEAT_MS = 25_000;

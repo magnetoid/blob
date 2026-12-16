@@ -36,6 +36,8 @@ import {
 } from "../../components/Icon.tsx";
 import { DialogPresence } from "../../components/Dialog.tsx";
 import { PollDialog } from "./PollDialog.tsx";
+import { absentAgents, type Absent } from "./absentAgents.ts";
+import { AddAbsentAgents } from "./AddAbsentAgents.tsx";
 import { AttachmentTray } from "./AttachmentTray.tsx";
 import { VoiceRecordButton } from "./VoiceRecordButton.tsx";
 import { FormatToolbar } from "./FormatToolbar.tsx";
@@ -90,6 +92,8 @@ export function Composer({
   const [error, setError] = useState<string | null>(null);
   /** A command's reply to the person who ran it. Never stored, never broadcast. */
   const [ephemeral, setEphemeral] = useState<string | null>(null);
+  /** Agents the last message asked that are not in this channel to answer. */
+  const [absent, setAbsent] = useState<Absent | null>(null);
   // On a phone the marks sit behind Aa, as in Slack's app: a row of them above every
   // message costs a line of conversation for something most messages never use.
   const [formatting, setFormatting] = useState(false);
@@ -239,6 +243,7 @@ export function Composer({
     // and what comes back is either a real message the socket will also deliver, or a
     // note only this person sees. Threads are excluded — see `useSlashCommands`.
     const parsed = threadRootId ? null : parseCommand(body);
+    setAbsent(null);
 
     // Answered here, so it never reaches `/api/commands`: what it does is open a panel
     // on this screen, and the server has nothing to add to that.
@@ -289,13 +294,15 @@ export function Composer({
     files.clear();
 
     try {
-      await sendMessage(
+      const sent = await sendMessage(
         channelId,
         body,
         threadRootId,
         ready.map((item) => item.attachmentId as string),
         consumeAlsoInChannel?.() ?? false,
       );
+      // Not waited for, and worth no error of its own: the message is sent either way.
+      if (sent) void absentAgents(sent).then(setAbsent, () => undefined);
     } catch (err) {
       const message =
         err instanceof Error ? err.message : "That message couldn't be sent.";
@@ -452,6 +459,14 @@ export function Composer({
               </button>
             </div>
           </div>
+        )}
+
+        {absent && (
+          <AddAbsentAgents
+            key={absent.messageId}
+            absent={absent}
+            onDone={() => setAbsent(null)}
+          />
         )}
 
         {slash.matches.length > 0 && (

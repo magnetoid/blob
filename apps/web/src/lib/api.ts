@@ -65,6 +65,7 @@ export type {
   AgentNote,
   AgentMemory,
   AgentLoan,
+  AttachedAgent,
   MyAgent,
   WorkspaceAgent,
   AppChannel,

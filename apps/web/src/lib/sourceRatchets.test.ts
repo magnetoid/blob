@@ -55,10 +55,11 @@ describe('inline styles keep leaving the components', () => {
    * 2026-10-21: Channel details' Save and Cancel became `.field-actions`. 36 on
    * 2026-11-02: the settings console moved onto shadcn's kit, and a palette's colours
    * became custom properties on its tile. 35 on 2026-11-02: the Workspace pages moved onto
-   * shadcn's kit, and a theme's swatch became a custom property. Lower this, never raise it.
+   * shadcn's kit, and a theme's swatch became a custom property. 33 on 2026-12-16: the
+   * agent setup's status line moved into the stylesheet. Lower this, never raise it.
    */
   it('is at most the last committed count', () => {
-    expect(occurrences('style={{', ['.tsx'])).toBeLessThanOrEqual(35);
+    expect(occurrences('style={{', ['.tsx'])).toBeLessThanOrEqual(33);
   });
 });
 

@@ -592,6 +592,26 @@ async def by_id(session: AsyncSession, message_id: str) -> Message | None:
     return to_message(row) if row else None
 
 
+async def named_by(
+    session: AsyncSession, message_id: str, *, channel_id: str, author_id: str
+) -> list[str]:
+    """Whom this person's own message in this channel mentions by name; nobody, when it is
+    somebody else's, somewhere else's, or gone."""
+    row = (
+        await session.execute(
+            text(
+                """
+                SELECT mention_user_ids FROM messages
+                 WHERE id = :id AND channel_id = :channel_id AND author_id = :author_id
+                   AND kind = 'user' AND deleted_at IS NULL
+                """
+            ),
+            {"id": message_id, "channel_id": channel_id, "author_id": author_id},
+        )
+    ).fetchone()
+    return [str(user_id) for user_id in (row.mention_user_ids or [])] if row else []
+
+
 async def edit(
     session: AsyncSession, message_id: str, user_id: str, workspace_id: str, body: str
 ) -> Message:
