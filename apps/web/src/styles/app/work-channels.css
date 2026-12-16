@@ -2,9 +2,11 @@
 
 .work-tabs {
   display: flex;
+  /* Four tabs with counts are wider than a phone. */
+  flex-wrap: wrap;
   gap: 6px;
-  padding: 8px var(--pane-gutter) 4px;
-  border-bottom: 1px solid var(--line);
+  padding: 8px var(--pane-gutter);
+  border-bottom: 1px solid var(--hairline-soft);
 }
 
 /* A tab being picked: the selected background and colour settle instead of switching.

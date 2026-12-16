@@ -166,6 +166,32 @@ describe("mentions", () => {
   });
 });
 
+describe("underscores", () => {
+  const italics = (body: string) =>
+    [...draw(body).querySelectorAll("em")].map((em) => em.textContent);
+
+  it("are italic around words", () => {
+    expect(italics("so _very_ good")).toEqual(["very"]);
+    expect(italics("(_two words_), and _a_.")).toEqual(["two words", "a"]);
+  });
+
+  it("are part of a name inside one", () => {
+    // The line under an agent's answer read "Used searchmessages, readfile".
+    const el = draw("Used search_messages, read_file, run_tests");
+    expect(el.querySelector("em")).toBeNull();
+    expect(el.textContent).toBe("Used search_messages, read_file, run_tests");
+  });
+
+  it("can be both at once", () => {
+    expect(italics("run _read_file_ again")).toEqual(["read_file"]);
+    expect(italics("_čitaj_datoteku_")).toEqual(["čitaj_datoteku"]);
+  });
+
+  it("leave __init__ as it was typed", () => {
+    expect(draw("see __init__ there").textContent).toBe("see __init__ there");
+  });
+});
+
 describe("parentheses in a link", () => {
   /** The href of the only link drawn, or null. */
   const hrefIn = (body: string) =>

@@ -42,6 +42,19 @@
     display: inline-flex;
   }
 
+  /* Eight controls at 44px are 30px wider than a 375px phone's composer, and the last one
+     — send later — hung over the edge, half out of reach. They keep their height and give
+     up a little width instead. */
+  .composer-footer {
+    gap: 0;
+    padding-inline: 4px;
+  }
+
+  .composer-footer > button {
+    flex: 0 1 44px;
+    min-width: 0;
+  }
+
   .composer-box:not([data-formatting]) > .composer-toolbar {
     display: none;
   }

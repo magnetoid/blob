@@ -21,11 +21,12 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  /* The conversation header carries a title, a description and four controls, and had
-     no narrow rule at all — at 390px "Catch up" wrapped onto two lines. The labels go
-     and the icons keep their `title`, the same trade the top bar already makes. */
-  .pane-action-label {
-    display: none;
+  .work-tabs {
+    gap: 4px;
+  }
+
+  .work-tabs .chip {
+    padding-inline: 10px;
   }
 
   /* A console row is an avatar, a name with its meta, and the controls. Side by side
@@ -104,6 +105,12 @@
   .pane-name-trigger,
   .thread-summary {
     min-height: 44px;
+  }
+
+  /* 44px to press, and the 28px it is drawn at to the header it sits in: at its full
+     height it pushed the topic under it onto the header's own border. */
+  .pane-heading > .pane-name-trigger {
+    margin-block: -8px;
   }
 
   /* A .btn whose label is hidden at this width is as narrow as its icon — the

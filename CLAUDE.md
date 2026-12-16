@@ -580,6 +580,9 @@ Eight rules the file will not tell you on its own:
   default alone so the import still fails into `lazyOverlay`. `scripts/bundle-budget.mjs`
   fails the build if Base UI's overlay code reaches a first-load chunk, so first-load code
   never imports `ui/dialog`, `ui/alert-dialog`, `ui/dropdown-menu` or `ui/popover`. The
+  dialog's shell paints and scrolls nothing: the first element of its body is the panel
+  (`.dialog`, the lightbox's or the palette's), and one without it is text over the page
+  (`components/dialogPanels.test.ts`). The
   menus and popovers are shadcn's, with Base UI's own trigger, items, keys, dismissal and
   focus return: the shell's four menus since phase 4, and since phase 5 a message's More
   actions (Remind me… is a submenu), the schedule clock, the person card and both emoji

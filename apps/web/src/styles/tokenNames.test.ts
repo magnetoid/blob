@@ -236,3 +236,33 @@ describe('styles/index.css', () => {
     expect(css).toMatch(/@import\s+"\.\/app\.css"\s+layer\(legacy\)/);
   });
 });
+
+/**
+ * A `var(--x)` nothing defines is not an error: the whole declaration is dropped, or the
+ * property quietly inherits. Five of them had been sitting in `styles/app/` — a tab strip
+ * with no line under it, a hover that did nothing — and reading the CSS does not show it,
+ * because the rule looks finished.
+ */
+describe('every variable the legacy CSS reads', () => {
+  /** Set by a component: in its `style`, or by a `[--name:value]` utility. */
+  const SET_IN_SCRIPT = /(?:['"]|\[)(--[A-Za-z0-9_-]+)(?:['"]|:)/g;
+
+  it('is defined somewhere', () => {
+    const defined = new Set<string>();
+    const everyFile = readdirSync(join(WEB, 'src'), { recursive: true, encoding: 'utf8' });
+    for (const file of everyFile) {
+      const path = join(WEB, 'src', file);
+      if (file.endsWith('.css')) for (const name of declared(readFileSync(path, 'utf8'))) defined.add(name);
+      if (file.endsWith('.tsx') && !file.includes('.test.')) {
+        for (const match of readFileSync(path, 'utf8').matchAll(SET_IN_SCRIPT)) defined.add(match[1]!);
+      }
+    }
+
+    const missing = legacyFiles().flatMap((file) =>
+      read(readFileSync(file, 'utf8'))
+        .filter((name) => !defined.has(name))
+        .map((name) => `${relative(STYLES, file)}: ${name}`),
+    );
+    expect(missing).toEqual([]);
+  });
+});

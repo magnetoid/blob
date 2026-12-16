@@ -8,7 +8,7 @@
 /* The emoji somebody reacted with, in the activity list's footer line. Slightly larger
    than the text beside it because a 12px emoji reads as a smudge. */
 .activity-emoji {
-  font-size: var(--text-md);
+  font-size: var(--blob-text-base);
   line-height: 1;
 }
 

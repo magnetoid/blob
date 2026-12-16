@@ -70,16 +70,3 @@
       var(--panel-width-file);
   }
 }
-
-/* A file's panel takes width from the conversation, and the conversation's header runs
-   out first: a name, a description and four labelled controls want about 800px. Below
-   the width that leaves them that — 1860px, once the panel's clamp is done — the labels
-   go and the icons keep their `title`, the trade the phone layout already makes.
-   Keyed on the viewport rather than on the column because the header cannot measure its
-   own column without `container-type`, and the containment that brings would trap the
-   header's menus in a stacking context underneath the message list. */
-@media (max-width: 1860px) {
-  .shell[data-panel-kind='file'] .pane-action-label {
-    display: none;
-  }
-}

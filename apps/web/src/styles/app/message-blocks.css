@@ -35,7 +35,7 @@
   border: 1px solid var(--hairline);
   border-radius: var(--blob-radius-md);
   background: var(--surface);
-  color: var(--text-1);
+  color: var(--text);
   font: inherit;
   text-align: left;
   cursor: pointer;

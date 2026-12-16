@@ -111,6 +111,8 @@
   flex-wrap: wrap;
   gap: 8px;
   margin-top: 9px;
+  /* A file beside a picture is its own height, not the picture's. */
+  align-items: flex-start;
 }
 
 /* A link preview, or a file, that arrived after its message — the unfurl a second or

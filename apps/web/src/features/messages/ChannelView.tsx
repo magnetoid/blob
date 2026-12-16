@@ -247,6 +247,9 @@ export function ChannelView() {
         : `Sending ${queuedCount} queued messages…`;
   }
 
+  const catchUp = () => useStore.setState({ catchupScope: "channel" });
+  const openFiles = () => navigate(`/files?channel=${encodeURIComponent(channel.id)}`);
+
   return (
     <main className="pane">
       <header className="pane-header">
@@ -259,6 +262,8 @@ export function ChannelView() {
               channel={channel}
               onOpenDetails={() => setDetailsOpen(true)}
               onOpenRuns={() => setRunsOpen(true)}
+              onCatchUp={catchUp}
+              onOpenFiles={openFiles}
               runsLabel={agent ? `What ${agent.displayName} has done` : 'Agent runs'}
               trigger={
                 <button className="pane-name-trigger">
@@ -305,26 +310,28 @@ export function ChannelView() {
         {callsAvailable && meetupsOn && (!archived || meetupLive) && (
           <CallButton channelId={channel.id} kind="meetup" />
         )}
+        {/* These two are in the channel's menu as well, and leave the header for it where
+            there is no room (`.pane-in-menu`): a phone with the call buttons. */}
         <button
-          className="btn btn-ghost"
+          className="btn btn-ghost pane-in-menu"
           title="Summarise what you haven't read here"
-          onClick={() => useStore.setState({ catchupScope: "channel" })}
+          onClick={catchUp}
         >
           <SparkIcon size="md" />
           <span className="pane-action-label">Catch up</span>
         </button>
         {/* Slack's Files tab: this conversation's pictures and files (M3 · B3). */}
         <button
-          className="btn btn-ghost"
+          className="btn btn-ghost pane-in-menu"
           title="Files in this conversation"
           // Its own name, not the top bar's "Files": the two go to different places.
           aria-label="Files in this conversation"
-          onClick={() => navigate(`/files?channel=${encodeURIComponent(channel.id)}`)}
+          onClick={openFiles}
         >
           <FileIcon size="md" />
           <span className="pane-action-label">Files</span>
         </button>
-        <div className="relative">
+        <div className="pane-pins">
           <button
             className="btn btn-ghost"
             title="Pinned messages"

@@ -56,10 +56,10 @@ export function PublishDialog({
     <Dialog label="Publish into this work" onClose={onClose}>
       <div className="dialog">
         <h2 className="dialog-title">Publish</h2>
-        <fieldset className="work-kind-pick">
+        <fieldset className="choice-list">
           <legend className="field-label">What is it?</legend>
           {KINDS.map((entry) => (
-            <label key={entry.kind} className="admin-scope-row">
+            <label key={entry.kind} className="choice-row">
               <input
                 type="radio"
                 name="artifact-kind"

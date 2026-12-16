@@ -80,7 +80,7 @@ a.build-sha:hover {
 }
 
 .build-log-toggle:hover {
-  color: var(--text-1);
+  color: var(--text);
 }
 
 .build-day {
