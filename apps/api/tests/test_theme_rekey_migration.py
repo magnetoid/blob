@@ -24,24 +24,28 @@ from blob_api.services.themes import PRESETS, THEMEABLE_TOKENS
 
 from .helpers import Client, sign_up
 
-MIGRATION = (
-    Path(__file__).resolve().parents[1]
-    / "src"
-    / "blob_api"
-    / "db"
-    / "migrations"
-    / "versions"
-    / "0078_themes_on_shadcn_names.py"
+VERSIONS = (
+    Path(__file__).resolve().parents[1] / "src" / "blob_api" / "db" / "migrations" / "versions"
 )
 
 
-@pytest.fixture(scope="module")
-def migration() -> ModuleType:
-    spec = importlib.util.spec_from_file_location("migration_0078", MIGRATION)
+def _load(file: str) -> ModuleType:
+    spec = importlib.util.spec_from_file_location(f"migration_{file[:4]}", VERSIONS / file)
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
+
+
+@pytest.fixture(scope="module")
+def migration() -> ModuleType:
+    return _load("0078_themes_on_shadcn_names.py")
+
+
+@pytest.fixture(scope="module")
+def secondary_text() -> ModuleType:
+    """0080, which gave the sidebar's secondary text a name and High contrast its value."""
+    return _load("0080_sidebar_secondary_text.py")
 
 
 # ─── the rename ───────────────────────────────────────────────────────────────
@@ -181,10 +185,13 @@ def test_rekey_is_idempotent(migration: ModuleType) -> None:
     assert migration.rekey(new) == new
 
 
-def test_rekey_only_writes_names_a_theme_may_set(migration: ModuleType) -> None:
+def test_rekey_only_writes_names_a_theme_may_set(
+    migration: ModuleType, secondary_text: ModuleType
+) -> None:
     every_old_name = dict.fromkeys(migration.OLD_NAMES, "#123456")
     assert set(migration.rekey(every_old_name)) <= set(THEMEABLE_TOKENS)
-    assert set(migration.NEW_NAMES) == set(THEMEABLE_TOKENS)
+    # 0080 added the one name since.
+    assert {*migration.NEW_NAMES, secondary_text.NAME} == set(THEMEABLE_TOKENS)
 
 
 def test_the_old_vocabulary_is_accounted_for(migration: ModuleType) -> None:
@@ -196,15 +203,21 @@ def test_the_old_vocabulary_is_accounted_for(migration: ModuleType) -> None:
     assert set(migration.DROPPED) == set(migration.OLD_NAMES) - set(migration.REKEY) - in_chains
 
 
-def test_the_frozen_presets_are_the_ones_shipped(migration: ModuleType) -> None:
+def test_the_frozen_presets_are_the_ones_shipped(
+    migration: ModuleType, secondary_text: ModuleType
+) -> None:
     """A snapshot, not a mirror: it is meant to fail the day somebody edits a preset.
 
     `ensure_presets` never rewrites a preset a workspace already has, so changing one in
     `services/themes.PRESETS` reaches new workspaces only. An edit that should reach the
     rest needs a migration of its own with its own frozen copy, and this test is what
-    says so; 0078's copy must keep matching what shipped with it.
+    says so; 0078's copy must keep matching what shipped with it. What a stored preset
+    holds is 0078's copy and then 0080's one colour, and that has to be what ships.
     """
-    assert migration.PRESET_TOKENS == {preset["slug"]: preset["tokens"] for preset in PRESETS}
+    stored = {slug: dict(tokens) for slug, tokens in migration.PRESET_TOKENS.items()}
+    for slug, value in secondary_text.VALUES.items():
+        stored[slug][secondary_text.NAME] = value
+    assert stored == {preset["slug"]: preset["tokens"] for preset in PRESETS}
 
 
 # ─── the way back ─────────────────────────────────────────────────────────────
@@ -509,3 +522,62 @@ async def test_a_downgrade_gives_the_old_presets_back_and_a_second_upgrade_agree
     # and `--accent` appears only where the brand colour was meant.
     for slug, tokens in downgraded.items():
         assert set(tokens) <= set(migration.OLD_NAMES), slug
+
+
+async def test_0080_darkens_the_stored_high_contrast_and_nothing_else(
+    client: Client, secondary_text: ModuleType
+) -> None:
+    """The rows as 0079 left them: no theme has the name, and a workspace has its own copy."""
+    owner = await sign_up(client, "Owner")
+    await owner.get("/api/bootstrap")
+    name = secondary_text.NAME
+
+    async with SessionFactory() as session, session.begin():
+        connection = await session.connection()
+
+        async def stored() -> dict[str, dict[str, str]]:
+            rows = (await session.execute(text("SELECT slug, tokens FROM themes"))).fetchall()
+            return {row.slug: row.tokens for row in rows}
+
+        await connection.run_sync(secondary_text.remove_colour)
+        await session.execute(
+            text(
+                """
+                INSERT INTO themes (id, workspace_id, slug, name, mode, tokens)
+                SELECT '0192e5a0-0000-7000-8000-000000000003', id, 'ours', 'Ours', 'light',
+                       cast(:tokens AS jsonb)
+                  FROM workspaces
+                """
+            ),
+            {"tokens": json.dumps({"--sidebar": "#f2f2f2"})},
+        )
+        before = await stored()
+        assert not any(name in tokens for tokens in before.values())
+
+        # A workspace's own theme may be called High contrast too, where one took the slug
+        # before the presets came: it is not the preset, and is left alone.
+        own = text("UPDATE themes SET is_preset = :preset WHERE slug = 'high-contrast'")
+        await session.execute(own, {"preset": False})
+        await connection.run_sync(secondary_text.add_colour)
+        assert await stored() == before
+        await session.execute(own, {"preset": True})
+
+        await connection.run_sync(secondary_text.add_colour)
+        after = await stored()
+        assert after["high-contrast"] == {**before["high-contrast"], name: "#333333"}
+        assert {s: t for s, t in after.items() if s != "high-contrast"} == {
+            s: t for s, t in before.items() if s != "high-contrast"
+        }
+        shipped = {preset["slug"]: preset["tokens"] for preset in PRESETS}
+        assert after["high-contrast"] == shipped["high-contrast"]
+
+        await connection.run_sync(secondary_text.add_colour)
+        assert await stored() == after
+
+        # Down takes it from a workspace's own theme too, which the old server could not save.
+        await session.execute(
+            text("UPDATE themes SET tokens = cast(:tokens AS jsonb) WHERE slug = 'ours'"),
+            {"tokens": json.dumps({"--sidebar": "#f2f2f2", name: "#444444"})},
+        )
+        await connection.run_sync(secondary_text.remove_colour)
+        assert await stored() == before

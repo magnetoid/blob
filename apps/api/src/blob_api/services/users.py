@@ -23,6 +23,7 @@ from ..lib.errors import bad_request, conflict, no_such_person, not_found, uniqu
 from ..lib.ids import new_id
 from ..lib.storage import is_inline_image, public_file_url
 from ..lib.times import parse_client_time
+from ..realtime import hub
 from ..schemas.models import (
     Bootstrap,
     CommandSpec,
@@ -446,6 +447,16 @@ async def preferred_language(session: AsyncSession, user_id: str) -> str | None:
         return None
     language = row.prefs.get("language")
     return language if isinstance(language, str) and language.strip() else None
+
+
+def announce(workspace_id: str, user: User) -> None:
+    """Put somebody into every open client's list of who is here, once they are committed.
+
+    A client learns who is here when it loads, and draws an id it was never told about as
+    "Someone": an app's bot is made while people are looking, and was exactly that until
+    they reloaded.
+    """
+    hub.to_workspace(workspace_id, {"t": "user.updated", "user": user.model_dump(by_alias=True)})
 
 
 async def get_user(

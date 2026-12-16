@@ -4883,6 +4883,16 @@
             "title": "Redis",
             "type": "boolean"
           },
+          "replyByEmail": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReplyByEmailHealth"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "storage": {
             "title": "Storage",
             "type": "string"
@@ -9076,6 +9086,63 @@
           "name"
         ],
         "title": "RenamePasskeyIn",
+        "type": "object"
+      },
+      "ReplyByEmailHealth": {
+        "description": "Whether replies to away emails are being read (ADR 0044): the worker's last look at\nthe mailbox, and what became of this workspace's replies over the last day.",
+        "properties": {
+          "at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "At"
+          },
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "ok": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ok"
+          },
+          "posted": {
+            "default": 0,
+            "title": "Posted",
+            "type": "integer"
+          },
+          "refused": {
+            "default": 0,
+            "title": "Refused",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "enabled"
+        ],
+        "title": "ReplyByEmailHealth",
         "type": "object"
       },
       "RepoInput": {
@@ -19424,6 +19491,28 @@
           }
         },
         "summary": "Bridge Source",
+        "tags": [
+          "my-agents"
+        ]
+      }
+    },
+    "/api/agents/connect": {
+      "get": {
+        "description": "The script the copied command fetches, which connects an agent on that machine.\n\nPublic: a terminal has no session to send, and there is nothing in the script but the\nbridge and this server's own address. The token is in the command, not here.",
+        "operationId": "connect_source_api_agents_connect_get",
+        "responses": {
+          "200": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Connect Source",
         "tags": [
           "my-agents"
         ]

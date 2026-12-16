@@ -2358,6 +2358,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/agents/connect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Connect Source
+         * @description The script the copied command fetches, which connects an agent on that machine.
+         *
+         *     Public: a terminal has no session to send, and there is nothing in the script but the
+         *     bridge and this server's own address. The token is in the command, not here.
+         */
+        get: operations["connect_source_api_agents_connect_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/agents/memory": {
         parameters: {
             query?: never;
@@ -7032,6 +7055,7 @@ export interface components {
             queueDepth: number;
             /** Redis */
             redis: boolean;
+            replyByEmail?: components["schemas"]["ReplyByEmailHealth"] | null;
             /** Storage */
             storage: string;
             /** Storagebytes */
@@ -8598,6 +8622,31 @@ export interface components {
         RenamePasskeyIn: {
             /** Name */
             name: string;
+        };
+        /**
+         * ReplyByEmailHealth
+         * @description Whether replies to away emails are being read (ADR 0044): the worker's last look at
+         *     the mailbox, and what became of this workspace's replies over the last day.
+         */
+        ReplyByEmailHealth: {
+            /** At */
+            at?: string | null;
+            /** Enabled */
+            enabled: boolean;
+            /** Error */
+            error?: string | null;
+            /** Ok */
+            ok?: boolean | null;
+            /**
+             * Posted
+             * @default 0
+             */
+            posted: number;
+            /**
+             * Refused
+             * @default 0
+             */
+            refused: number;
         };
         /** RepoInput */
         RepoInput: {
@@ -10251,6 +10300,7 @@ export type ReauthStateOut = components['schemas']['ReauthStateOut'];
 export type RecentErrorOut = components['schemas']['RecentErrorOut'];
 export type RemovedPasskeyOut = components['schemas']['RemovedPasskeyOut'];
 export type RenamePasskeyIn = components['schemas']['RenamePasskeyIn'];
+export type ReplyByEmailHealth = components['schemas']['ReplyByEmailHealth'];
 export type RepoInput = components['schemas']['RepoInput'];
 export type RepoPreviewOut = components['schemas']['RepoPreviewOut'];
 export type ResetLinkOut = components['schemas']['ResetLinkOut'];
@@ -14477,6 +14527,26 @@ export interface operations {
         };
     };
     bridge_source_api_agents_bridge_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
+        };
+    };
+    connect_source_api_agents_connect_get: {
         parameters: {
             query?: never;
             header?: never;

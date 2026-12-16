@@ -34,6 +34,7 @@ import {
   REFRESH_OPTIONS,
   WIDGETS,
   backupTile,
+  replyByEmailTile,
   metricByKey,
   type DashboardPrefs,
   type FeedItem,
@@ -432,6 +433,11 @@ export function HealthSection({
                     route={logsRoute}
                   />
                   <ServiceTile label="Backups" {...backupTile(health.backup)} route={logsRoute} />
+                  <ServiceTile
+                    label="Replies by email"
+                    {...replyByEmailTile(health.replyByEmail)}
+                    route={logsRoute}
+                  />
                 </div>
                 {/* A backup before an upgrade, say (M3 · B4). The server's administrators,
                     as the route is: a backup is the whole server's, not one workspace's. */}

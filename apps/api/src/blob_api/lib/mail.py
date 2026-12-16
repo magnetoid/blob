@@ -32,10 +32,18 @@ MAIL_POLICY = policy.SMTP.clone(max_line_length=998)
 
 
 async def send_mail(
-    to: str, subject: str, body: str, *, headers: Mapping[str, str] | None = None
+    to: str,
+    subject: str,
+    body: str,
+    *,
+    headers: Mapping[str, str] | None = None,
+    message_id: str | None = None,
+    reply_to: str | None = None,
 ) -> bool:
     """Send it, and say whether it went. Never raises. `headers` adds to the ones every
-    message has — an away email's one-click unsubscribe, say (ADR 0036)."""
+    message has — an away email's one-click unsubscribe, say (ADR 0036). `message_id`
+    replaces the one minted here: an away email that can be answered carries its reply
+    token in it (ADR 0044), and `reply_to` says where that answer goes."""
     message = EmailMessage(policy=MAIL_POLICY)
     message["From"] = settings.MAIL_FROM
     message["To"] = to
@@ -43,7 +51,9 @@ async def send_mail(
     # Written here rather than left to the relay: Gmail refuses a message with no valid
     # Message-ID, and not every relay adds one to mail it did not originate.
     message["Date"] = formatdate(usegmt=True)
-    message["Message-ID"] = make_msgid(domain=_sender_domain())
+    message["Message-ID"] = message_id or make_msgid(domain=sender_domain())
+    if reply_to:
+        message["Reply-To"] = reply_to
     for name, value in (headers or {}).items():
         message[name] = value
     message.set_content(body)
@@ -67,7 +77,7 @@ async def send_mail(
     return True
 
 
-def _sender_domain() -> str:
+def sender_domain() -> str:
     address = parseaddr(settings.MAIL_FROM)[1]
     return address.rpartition("@")[2] or "blob.invalid"
 
@@ -122,4 +132,4 @@ async def probe() -> str:
     return "ok"
 
 
-__all__ = ["probe", "send_invite", "send_mail", "send_password_reset"]
+__all__ = ["probe", "send_invite", "send_mail", "send_password_reset", "sender_domain"]

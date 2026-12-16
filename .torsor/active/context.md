@@ -508,8 +508,8 @@ Worth knowing before changing the equivalent code:
   `GREATEST(uuid, uuid)` *does* work — it needs only the btree comparison — which is why
   `mark_read`'s ratchet has always been fine. Hit while writing mark-all-read.
 - **Themeable token names are the keys of stored themes.** `TOKEN_GROUPS` in
-  `services/themes.py` lists the 36 names (shadcn's colour names plus presence and unread)
-  group by group, so a new name goes into its group and nothing moves. A rename or removal
+  `services/themes.py` lists the 37 names (shadcn's colour names plus presence, unread
+  and the sidebar's secondary text) group by group, so a new name goes into its group and nothing moves. A rename or removal
   strands every stored theme that sets it, and `ensure_presets` never refreshes a preset
   row: rekey in a data migration (0078 is the model — it renamed custom themes key by key
   and replaced the presets by slug with a frozen copy). `--accent` is a name in both the
@@ -1645,3 +1645,18 @@ from there on. Things to know before changing it:
   A reviewer finding them again should read those comments before proposing a drop.
 * **`sourceRatchets.test.ts` counts whole-map `agentRuns` selectors** (zero) and scans of
   the map (four). A component that needs runs takes them from `lib/useRuns.ts`.
+
+## Connecting an agent (2026-12-15): what trying it on a real Mac found
+
+* **A refused bot token arrives as close code 1008, never as an HTTP status.** `/ws/agent`
+  accepts and then authenticates, so a client that only looks for a 401 on the upgrade treats a
+  dead token as a dropped connection and retries it for ever.
+* **The Python from python.org trusts no certificate** until its "Install Certificates" script
+  is run. `httpx` brings `certifi` and `websockets` does not use it, so the bridge failed there
+  on every server while everything tested with `uv` or Homebrew passed.
+* **The bridge runs on other people's Python**, 3.9 on a Mac. `test_connect_script.py` parses it
+  as 3.9; nothing in it may be evaluated that 3.9 cannot (`str | None` outside an annotation).
+* **A bot made while people are looking has to be announced** (`services/users.announce`): a
+  client learns who is here when it loads and draws an unknown id as "Someone".
+* **`agent_bridge.py` ends up inside a shell heredoc** (`tools/connect_script.py`), so it must
+  never hold the line `BLOB_AGENT_BRIDGE_END`.

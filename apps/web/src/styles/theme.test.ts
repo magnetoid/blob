@@ -13,99 +13,38 @@ import { compile } from 'tailwindcss';
 import { describe, expect, it } from 'vitest';
 import { contrastRatio, parseColor, toHex, type Rgb } from '../lib/color.ts';
 import { B0_HEX } from '../lib/theme.ts';
-
-const STYLES = new URL('.', import.meta.url).pathname;
-
-interface Rule {
-  /** The selector or at-rule before the brace, whitespace collapsed, quotes single. */
-  prelude: string;
-  declarations: Map<string, string>;
-  /** Anything else that ends in `;` inside the block — `@slot`, `@apply …`. */
-  statements: string[];
-  children: Rule[];
-}
-
-/** `front` at `amount` over `back` — `color-mix(in srgb, front <amount>, back)`. */
-const mix = (front: Rgb, back: Rgb, amount: number): Rgb => ({
-  red: front.red * amount + back.red * (1 - amount),
-  green: front.green * amount + back.green * (1 - amount),
-  blue: front.blue * amount + back.blue * (1 - amount),
-  alpha: 1,
-});
-
-const normalise = (text: string) => text.replace(/"/g, "'").replace(/\s+/g, ' ').trim();
-
-/** Just enough of a CSS parser for two hand-written files: blocks, and what is in them. */
-function parse(css: string): Rule[] {
-  const code = css.replace(/\/\*[\s\S]*?\*\//g, '');
-  function block(start: number): { rule: Omit<Rule, 'prelude'>; end: number } {
-    const rule: Omit<Rule, 'prelude'> = { declarations: new Map(), statements: [], children: [] };
-    let buffer = '';
-    const flush = () => {
-      const text = normalise(buffer);
-      buffer = '';
-      if (!text) return;
-      const declaration = /^(--[\w-]+)\s*:\s*([\s\S]*)$/.exec(text);
-      if (declaration) rule.declarations.set(declaration[1]!, declaration[2]!);
-      else rule.statements.push(text);
-    };
-    let index = start;
-    while (index < code.length) {
-      const char = code[index]!;
-      if (char === '{') {
-        const prelude = normalise(buffer);
-        buffer = '';
-        const inner = block(index + 1);
-        rule.children.push({ prelude, ...inner.rule });
-        index = inner.end + 1;
-      } else if (char === '}') {
-        flush();
-        return { rule, end: index };
-      } else if (char === ';') {
-        flush();
-        index += 1;
-      } else {
-        buffer += char;
-        index += 1;
-      }
-    }
-    flush();
-    return { rule, end: index };
-  }
-  return block(0).rule.children;
-}
-
-function find(rules: Rule[], prelude: string): Rule {
-  const found = rules.filter((rule) => rule.prelude === normalise(prelude));
-  expect(found, `exactly one \`${prelude}\` block`).toHaveLength(1);
-  return found[0]!;
-}
-
-const LIGHT = ':root';
-const DARK_MEDIA = '@media (prefers-color-scheme: dark)';
-const DARK_UNCHOSEN = ":root:not([data-theme='light'])";
-const DARK_CHOSEN = ":root[data-theme='dark']";
-
-/** The three blocks a palette has: light, dark by the OS, and dark by the viewer's choice. */
-function palettes(file: string) {
-  const rules = parse(readFileSync(join(STYLES, file), 'utf8'));
-  return {
-    rules,
-    light: find(rules, LIGHT),
-    darkByOs: find(
-      rules.filter((rule) => rule.prelude === DARK_MEDIA).flatMap((rule) => rule.children),
-      DARK_UNCHOSEN,
-    ),
-    darkByChoice: find(rules, DARK_CHOSEN),
-  };
-}
+import {
+  colourOf,
+  DARK_CHOSEN,
+  DARK_MEDIA,
+  DARK_UNCHOSEN,
+  find,
+  GROUND_MUTED_SHARE,
+  GROUND_SELECTED_SHARE,
+  LIGHT,
+  mix,
+  normalise,
+  palettes,
+  parse,
+  resolve,
+  STYLES,
+  type Rule,
+} from './testColours.ts';
 
 /**
  * Preset b0 (Nova, Neutral) as ui.shadcn.com/create publishes it, light then dark. Two
- * departures, both for WCAG AA, and Blob does not ship a colour nobody can read: light
+ * departures for WCAG AA, and Blob does not ship a colour nobody can read: light
  * `--muted-foreground` (b0's `oklch(0.556 0 0)` is 4.35:1 on its own `--muted`) and light
  * `--destructive` (b0's `oklch(0.577 0.245 27.325)` is 4.13:1 on the 8% destructive tint
  * Blob's pills and badges are drawn on).
+ *
+ * The third is structural: the sidebar's brand follows the page's in both modes, so
+ * `--sidebar-primary` and its foreground are `var(--primary)` and `var(--primary-foreground)`.
+ * b0 writes literals there — equal to `--primary`'s pair in light, its own blue
+ * (`oklch(0.488 0.243 264.376)`) with white on it in dark. The ground draws its brand (the
+ * selected channel, the mention badge, the workspace tile) with `--sidebar-primary`, so a
+ * literal would turn the default dark ground's badge blue beside a page whose brand is not,
+ * and would leave a theme that sets only `--primary` without its brand on the ground.
  */
 const B0: Record<string, [light: string, dark: string | null]> = {
   '--background': ['oklch(1 0 0)', 'oklch(0.145 0 0)'],
@@ -134,8 +73,9 @@ const B0: Record<string, [light: string, dark: string | null]> = {
   '--radius': ['0.625rem', null],
   '--sidebar': ['oklch(0.985 0 0)', 'oklch(0.205 0 0)'],
   '--sidebar-foreground': ['oklch(0.145 0 0)', 'oklch(0.985 0 0)'],
-  '--sidebar-primary': ['oklch(0.205 0 0)', 'oklch(0.488 0.243 264.376)'],
-  '--sidebar-primary-foreground': ['oklch(0.985 0 0)', 'oklch(0.985 0 0)'],
+  // Follows the page's brand, light and dark (the note above).
+  '--sidebar-primary': ['var(--primary)', 'var(--primary)'],
+  '--sidebar-primary-foreground': ['var(--primary-foreground)', 'var(--primary-foreground)'],
   '--sidebar-accent': ['oklch(0.97 0 0)', 'oklch(0.269 0 0)'],
   '--sidebar-accent-foreground': ['oklch(0.205 0 0)', 'oklch(0.985 0 0)'],
   '--sidebar-border': ['oklch(0.922 0 0)', 'oklch(1 0 0 / 10%)'],
@@ -187,15 +127,38 @@ describe('styles/theme.css — preset b0', () => {
       ['light', light],
       ['dark', darkByOs],
     ] as const) {
-      const colour = (name: string) => {
-        const parsed = parseColor(palette.declarations.get(name) ?? '');
-        expect(parsed, `${mode} ${name} parses`).not.toBeNull();
-        return parsed!;
-      };
-      for (const ground of ['--muted', '--sidebar', '--background', '--card', '--accent']) {
+      const colour = (name: string) => colourOf(palette, name, `${mode} ${name}`);
+      for (const ground of ['--muted', '--background', '--card', '--accent']) {
         const ratio = contrastRatio(colour('--muted-foreground'), colour(ground));
         expect(ratio, `${mode} --muted-foreground on ${ground}`).toBeGreaterThanOrEqual(4.5);
       }
+    }
+  });
+
+  it('keeps what the ground derives readable on it, light and dark', () => {
+    // The ground draws its secondary text as `--ground-muted` and the selected channel in
+    // `--sidebar-primary` on a wash of itself, not in `--muted-foreground` or
+    // `--destructive`. `mix` is sRGB, as `--ground-muted` is and as the browser composites
+    // the wash, so these are the colours drawn.
+    const { light, darkByOs } = palettes('theme.css');
+    for (const [mode, palette] of [
+      ['light', light],
+      ['dark', darkByOs],
+    ] as const) {
+      // `--sidebar-primary` is `var(--primary)`: `colourOf` reads through it.
+      const colour = (name: string) => colourOf(palette, name, `${mode} ${name}`);
+      const sidebar = colour('--sidebar');
+      const secondary = mix(colour('--sidebar-foreground'), sidebar, GROUND_MUTED_SHARE);
+      expect(
+        contrastRatio(secondary, sidebar),
+        `${mode} --ground-muted on --sidebar`,
+      ).toBeGreaterThanOrEqual(4.5);
+      const brand = colour('--sidebar-primary');
+      const wash = mix(brand, sidebar, GROUND_SELECTED_SHARE);
+      expect(
+        contrastRatio(brand, wash),
+        `${mode} --sidebar-primary on --ground-selected`,
+      ).toBeGreaterThanOrEqual(4.5);
     }
   });
 
@@ -209,13 +172,9 @@ describe('styles/theme.css — preset b0', () => {
       ['light', light],
       ['dark', darkByOs],
     ] as const) {
-      const colour = (name: string) => {
-        const parsed = parseColor(palette.declarations.get(name) ?? '');
-        expect(parsed, `${mode} ${name} parses`).not.toBeNull();
-        return parsed!;
-      };
+      const colour = (name: string) => colourOf(palette, name, `${mode} ${name}`);
       const red = colour('--destructive');
-      for (const ground of ['--background', '--card', '--muted', '--accent', '--sidebar']) {
+      for (const ground of ['--background', '--card', '--muted', '--accent']) {
         expect(
           contrastRatio(red, colour(ground)),
           `${mode} --destructive on ${ground}`,
@@ -246,7 +205,7 @@ describe('styles/theme.css — preset b0', () => {
 });
 
 describe('lib/theme.ts — b0 as hex', () => {
-  it("is what theme.css says, for the colours a theme is drawn with when it sets none", () => {
+  it('is what theme.css says, for the colours a theme is drawn with when it sets none', () => {
     // The theme editor's swatches, the palette previews and the browser chrome cannot
     // wear a stylesheet, so they carry b0's values as hex. They must not drift from it.
     const { light, darkByOs } = palettes('theme.css');
@@ -255,7 +214,7 @@ describe('lib/theme.ts — b0 as hex', () => {
       ['dark', darkByOs],
     ] as const) {
       for (const [name, hex] of Object.entries(B0_HEX[mode])) {
-        expect(toHex(palette.declarations.get(name) ?? ''), `${mode} ${name}`).toBe(hex);
+        expect(toHex(resolve(palette, name)), `${mode} ${name}`).toBe(hex);
       }
     }
   });

@@ -14,12 +14,18 @@ the person a full timeout of silence, which is the one outcome worse than an err
 
 from __future__ import annotations
 
+import asyncio
 import json
+import logging
+import ssl
 import time
+from pathlib import Path
 from typing import Any
 
 import httpx
 import pytest
+import websockets
+from websockets.frames import Close
 
 from blob_api.plugins import signing
 from blob_api.tools import agent_bridge
@@ -320,3 +326,328 @@ class TestTheRunsTrace:
         events = [e async for e in bridge._ask_agent({}, {"traceparent": parent})]
         assert [e["type"] for e in events] == ["RUN_FINISHED"]
         assert seen[0].headers["traceparent"] == parent
+
+
+def _local_agent(
+    monkeypatch: pytest.MonkeyPatch, answer: Any, seen: list[httpx.Request] | None = None
+) -> None:
+    """Stand in for the AG-UI server on the same machine: `answer(request)` is its reply."""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if seen is not None:
+            seen.append(request)
+        reply: httpx.Response = answer(request)
+        return reply
+
+    real = httpx.AsyncClient
+    monkeypatch.setattr(
+        agent_bridge.httpx,
+        "AsyncClient",
+        lambda **kwargs: real(**kwargs, transport=httpx.MockTransport(handler)),
+    )
+
+
+def _checks(secret: str) -> Any:
+    """An agent that verifies Blob's signature against `secret` before anything else, the
+    way Janus does: 401 for the wrong one, 400 for a body that is not a run."""
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        good = signing.verify(
+            secret,
+            request.headers.get("x-blob-request-timestamp", ""),
+            request.headers.get("x-blob-signature", ""),
+            request.content,
+        )
+        return httpx.Response(400 if good else 401)
+
+    return answer
+
+
+class TestARefusedToken:
+    """Blob accepts the socket and then closes it with 1008, so a refusal arrives as a
+    closed connection and never as an HTTP status. Read as "connection lost" it was retried
+    for ever: one laptop asked 198,715 times over three months and said nothing useful."""
+
+    def _refuses(
+        self, monkeypatch: pytest.MonkeyPatch, bridge: agent_bridge.Bridge, reason: str = ""
+    ) -> list[int]:
+        tries: list[int] = []
+
+        async def session() -> None:
+            tries.append(1)
+            raise websockets.ConnectionClosedError(Close(1008, reason), Close(1008, reason), True)
+
+        monkeypatch.setattr(bridge, "_session", session)
+        return tries
+
+    async def test_it_stops_and_says_so_to_a_person(
+        self, config: agent_bridge.Config, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(agent_bridge, "_interactive", lambda: True)
+        bridge = agent_bridge.Bridge(config)
+        tries = self._refuses(monkeypatch, bridge)
+
+        with pytest.raises(SystemExit) as stopped:
+            await asyncio.wait_for(bridge.serve_forever(), timeout=5)
+
+        assert "refused" in str(stopped.value)
+        assert len(tries) == 1
+
+    async def test_a_reason_blob_gives_is_the_one_it_says(
+        self, config: agent_bridge.Config, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # "Add it again" is no help to somebody whose workspace does not allow these at all.
+        monkeypatch.setattr(agent_bridge, "_interactive", lambda: True)
+        bridge = agent_bridge.Bridge(config)
+        self._refuses(monkeypatch, bridge, "the policy says no.")
+
+        with pytest.raises(SystemExit) as stopped:
+            await asyncio.wait_for(bridge.serve_forever(), timeout=5)
+
+        assert str(stopped.value) == "Blob refused this agent: the policy says no."
+
+    async def test_a_background_service_waits_instead_of_hammering(
+        self,
+        config: agent_bridge.Config,
+        monkeypatch: pytest.MonkeyPatch,
+        caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        # Exiting would hand the hammering to whatever restarts it: launchd tries again
+        # every ten seconds.
+        monkeypatch.setattr(agent_bridge, "_interactive", lambda: False)
+        bridge = agent_bridge.Bridge(config)
+        self._refuses(monkeypatch, bridge)
+        waits: list[float] = []
+
+        async def sleep(seconds: float) -> None:
+            waits.append(seconds)
+            if len(waits) == 2:
+                raise asyncio.CancelledError
+
+        monkeypatch.setattr(agent_bridge.asyncio, "sleep", sleep)
+        with caplog.at_level(logging.INFO, logger="blob.bridge"):
+            with pytest.raises(asyncio.CancelledError):
+                await bridge.serve_forever()
+
+        assert waits == [agent_bridge.REFUSED_RETRY_SEC] * 2
+        assert "refused" in caplog.text
+
+    async def test_any_other_close_is_a_lost_connection(
+        self, config: agent_bridge.Config, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(agent_bridge, "_interactive", lambda: True)
+        bridge = agent_bridge.Bridge(config)
+        tries: list[int] = []
+
+        async def session() -> None:
+            tries.append(1)
+            if len(tries) == 3:
+                raise asyncio.CancelledError
+            raise websockets.ConnectionClosedError(Close(1012, "restarting"), None, None)
+
+        async def sleep(_seconds: float) -> None:
+            return None
+
+        monkeypatch.setattr(bridge, "_session", session)
+        monkeypatch.setattr(agent_bridge.asyncio, "sleep", sleep)
+        with pytest.raises(asyncio.CancelledError):
+            await bridge.serve_forever()
+
+        assert len(tries) == 3
+
+
+class TestReconnecting:
+    async def test_the_wait_starts_small_again_after_a_connection_that_worked(
+        self, config: agent_bridge.Config, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # Every long connection ends in an error (a deploy, a closed lid), so a wait that
+        # only a clean end reset had grown to a minute within days and stayed there.
+        bridge = agent_bridge.Bridge(config)
+        tries = 0
+        ceilings: list[float] = []
+
+        async def session() -> None:
+            nonlocal tries
+            tries += 1
+            if tries == 4:
+                bridge._was_ready = True
+            if tries == 6:
+                raise asyncio.CancelledError
+            raise OSError("gone")
+
+        async def sleep(_seconds: float) -> None:
+            return None
+
+        def uniform(_low: float, high: float) -> float:
+            ceilings.append(high)
+            return 0.0
+
+        monkeypatch.setattr(bridge, "_session", session)
+        monkeypatch.setattr(agent_bridge.asyncio, "sleep", sleep)
+        monkeypatch.setattr(agent_bridge.random, "uniform", uniform)
+        with pytest.raises(asyncio.CancelledError):
+            await bridge.serve_forever()
+
+        assert ceilings == [1.0, 2.0, 4.0, 1.0, 2.0]
+
+
+class TestTheCertificates:
+    def test_a_python_with_no_certificates_of_its_own_still_has_some(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # The Python from python.org ships with an empty store until a second installer is
+        # run, and the socket then failed on Blob's certificate for ever.
+        monkeypatch.setattr(
+            agent_bridge.ssl,
+            "create_default_context",
+            lambda: ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT),
+        )
+
+        assert agent_bridge._tls().cert_store_stats()["x509_ca"] > 50
+
+
+class TestCheckingTheAgentFirst:
+    """Before it dials Blob, the bridge knocks on the local agent with a signed, empty body:
+    nothing a run could start from, and enough to tell "not running", "not there" and "does
+    not accept Blob's signature" apart while somebody is looking at the screen."""
+
+    async def test_an_agent_that_accepts_the_signature_is_ready(
+        self, config: agent_bridge.Config, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        seen: list[httpx.Request] = []
+        _local_agent(monkeypatch, _checks("s3cret"), seen)
+        bridge = agent_bridge.Bridge(config)
+
+        assert await bridge._agent_problem() is None
+        assert [r.content for r in seen] == [b""]
+
+    async def test_one_that_is_not_running_is_named_by_its_address(
+        self, config: agent_bridge.Config, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        def down(_request: httpx.Request) -> httpx.Response:
+            raise httpx.ConnectError("refused")
+
+        _local_agent(monkeypatch, down)
+        problem = await agent_bridge.Bridge(config)._agent_problem()
+
+        assert problem is not None
+        assert "http://127.0.0.1:8642/v1/agui" in problem
+        assert "Start your agent" in problem
+
+    async def test_one_with_another_secret_is_told_which_line_to_add(
+        self, config: agent_bridge.Config, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(agent_bridge, "LOCAL_SECRET_FILES", ())
+        monkeypatch.setattr(agent_bridge, "_interactive", lambda: True)
+        _local_agent(monkeypatch, _checks("another"))
+
+        problem = await agent_bridge.Bridge(config)._agent_problem()
+
+        assert problem is not None
+        assert "BLOB_SIGNING_SECRET=s3cret" in problem
+
+    async def test_the_secret_is_never_written_to_a_log(
+        self, config: agent_bridge.Config, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(agent_bridge, "LOCAL_SECRET_FILES", ())
+        monkeypatch.setattr(agent_bridge, "_interactive", lambda: False)
+        _local_agent(monkeypatch, _checks("another"))
+
+        problem = await agent_bridge.Bridge(config)._agent_problem()
+
+        assert problem is not None
+        assert "s3cret" not in problem
+
+    async def test_an_address_that_takes_no_runs_is_said_to(
+        self, config: agent_bridge.Config, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(agent_bridge, "LOCAL_SECRET_FILES", ())
+        _local_agent(monkeypatch, lambda _request: httpx.Response(404))
+
+        problem = await agent_bridge.Bridge(config)._agent_problem()
+
+        assert problem is not None
+        assert "does not take runs" in problem
+
+    async def test_the_secret_the_agent_already_has_is_used(
+        self, config: agent_bridge.Config, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        # Both ends are on this machine. An agent that was connected before keeps its old
+        # secret, and asking its owner to change it and restart is the step that was missed.
+        env = tmp_path / ".env"
+        env.write_text('OTHER=1\nexport BLOB_SIGNING_SECRET="theirs" # since March\n')
+        monkeypatch.setattr(agent_bridge, "LOCAL_SECRET_FILES", (str(env),))
+        _local_agent(monkeypatch, _checks("theirs"))
+        bridge = agent_bridge.Bridge(config)
+
+        assert await bridge._agent_problem() is None
+        # And the runs that follow are signed with it.
+        assert bridge.config.signing_secret == "theirs"
+
+    async def test_one_that_wants_a_secret_nobody_gave_says_what_to_set(
+        self, config: agent_bridge.Config, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(agent_bridge, "LOCAL_SECRET_FILES", ())
+        config.signing_secret = ""
+        _local_agent(monkeypatch, lambda _request: httpx.Response(401))
+
+        problem = await agent_bridge.Bridge(config)._agent_problem()
+
+        assert problem is not None
+        assert "Set BLOB_SIGNING_SECRET" in problem
+
+    async def test_a_background_service_still_connects_an_agent_that_answers_no(
+        self,
+        config: agent_bridge.Config,
+        monkeypatch: pytest.MonkeyPatch,
+        caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        # It may have run for months under the bridge that never knocked, in front of an
+        # agent that refuses an empty body and takes a real run. An upgrade must not end it.
+        monkeypatch.setattr(agent_bridge, "LOCAL_SECRET_FILES", ())
+        monkeypatch.setattr(agent_bridge, "_interactive", lambda: False)
+        _local_agent(monkeypatch, lambda _request: httpx.Response(401))
+
+        with caplog.at_level(logging.INFO, logger="blob.bridge"):
+            await asyncio.wait_for(agent_bridge.Bridge(config).wait_for_agent(), timeout=2)
+
+        assert "refused Blob's signature" in caplog.text
+
+    async def test_it_waits_for_the_agent_and_says_each_thing_once(
+        self,
+        config: agent_bridge.Config,
+        monkeypatch: pytest.MonkeyPatch,
+        caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        bridge = agent_bridge.Bridge(config)
+        answers = ["not running", "not running", "wrong secret", None]
+
+        async def problem() -> str | None:
+            return answers.pop(0)
+
+        async def sleep(_seconds: float) -> None:
+            return None
+
+        monkeypatch.setattr(bridge, "_agent_problem", problem)
+        monkeypatch.setattr(agent_bridge.asyncio, "sleep", sleep)
+        with caplog.at_level(logging.INFO, logger="blob.bridge"):
+            await bridge.wait_for_agent()
+
+        assert answers == []
+        assert caplog.text.count("not running") == 1
+        assert caplog.text.count("wrong secret") == 1
+
+
+class TestWhereTheAgentIs:
+    def test_the_address_has_a_default(
+        self, config: agent_bridge.Config, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.delenv("AGENT_AGUI_URL")
+        assert agent_bridge.Config().agui_url == "http://127.0.0.1:8642/v1/agui"
+
+    def test_something_that_is_not_an_address_fails_at_startup(
+        self, config: agent_bridge.Config, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setenv("AGENT_AGUI_URL", "localhost:8642")
+        with pytest.raises(SystemExit):
+            agent_bridge.Config()

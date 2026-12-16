@@ -1,10 +1,10 @@
 /** Your own agents.
  *
  * Until this existed a personal agent was something an admin installed and then handed
- * to you. This is the member's door: name an agent, get the token it dials in with, run
- * the bridge beside it on your machine. It is yours from the first mention — it answers
- * you and whoever you lend it to with /allow, and nobody else — because the server sets
- * the owner in the same transaction that creates it.
+ * to you. This is the member's door: name an agent, paste the one command that comes back
+ * on the machine it runs on, and the card says when it has connected. It is yours from the
+ * first mention — it answers you and whoever you lend it to with /allow, and nobody else —
+ * because the server sets the owner in the same transaction that creates it.
  *
  * What it may do is not up for choosing here. The scopes are the four an answering agent
  * needs, the workspace's policy still applies, and an admin still sees it in Apps &
@@ -12,8 +12,9 @@
  * offered, for the same reason an admin may not add an app somewhere they cannot read.
  */
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api, type AgentLoan, type AppChannel, type MyAgent } from "../../lib/api.ts";
+import { showDirectMessage } from "../../lib/navigation.ts";
 import { DesktopAgentSetup } from '../agentic/DesktopAgentSetup.tsx';
 import { MemoryList } from "../agentic/MemoryList.tsx";
 import { NoteList } from "../agentic/NoteList.tsx";
@@ -26,7 +27,11 @@ import { Button } from "../../components/ui/button.tsx";
 import { Input } from "../../components/ui/input.tsx";
 import { ItemActions, ItemContent, ItemDescription, ItemTitle } from "../../components/ui/item.tsx";
 
+/** How soon after one look at a new agent the page looks again, until it has connected. */
+const WAITING_MS = 3000;
+
 interface Minted {
+  id: string;
   name: string;
   botToken: string;
   signingSecret: string;
@@ -45,6 +50,16 @@ export function MyAgentsSection({ onError }: ConsoleSectionProps) {
   const [minted, setMinted] = useState<Minted | null>(null);
   const agents = data?.agents ?? [];
   const usable = name.trim().length >= 3 && !busy;
+  const connected = agents.find((agent) => agent.id === minted?.id);
+  const waiting = minted !== null && !connected?.online;
+
+  // Counted from the end of one look to the start of the next, so a server slower than
+  // the interval is still heard: starting a look drops the one before it.
+  useEffect(() => {
+    if (!waiting || loading) return;
+    const timer = window.setTimeout(reload, WAITING_MS);
+    return () => window.clearTimeout(timer);
+  }, [waiting, loading, reload]);
 
   async function attach() {
     if (!usable) return;
@@ -53,6 +68,7 @@ export function MyAgentsSection({ onError }: ConsoleSectionProps) {
     try {
       const attached = await api.agents.attach(name.trim());
       setMinted({
+        id: attached.agent.id,
         name: attached.agent.name,
         botToken: attached.botToken,
         signingSecret: attached.signingSecret,
@@ -76,9 +92,9 @@ export function MyAgentsSection({ onError }: ConsoleSectionProps) {
         title="Connect an agent"
         description={
           <>
-            For an agent running on your laptop or a private network. It dials
-            Blob, so it needs no public address, and it answers only you — lend it
-            to somebody in a channel with <code>/allow</code>.
+            For an agent on your own computer. Name it, then paste one command
+            where it runs. It answers only you — lend it to somebody in a channel
+            with <code>/allow</code>.
           </>
         }
       >
@@ -93,7 +109,7 @@ export function MyAgentsSection({ onError }: ConsoleSectionProps) {
             }}
           />
           <Button disabled={!usable} onClick={() => void attach()}>
-            {busy ? "Registering…" : "Get a token"}
+            {busy ? "Registering…" : "Get the command"}
           </Button>
         </div>
       </Card>
@@ -107,6 +123,12 @@ export function MyAgentsSection({ onError }: ConsoleSectionProps) {
             botToken={minted.botToken}
             signingSecret={minted.signingSecret}
             bridgeHref="/api/agents/bridge"
+            online={connected?.online ?? false}
+            onMessage={
+              connected?.botUserId
+                ? () => void act(() => showDirectMessage(connected.botUserId!))
+                : undefined
+            }
           />
         </div>
       )}
@@ -123,7 +145,11 @@ export function MyAgentsSection({ onError }: ConsoleSectionProps) {
                 key={agent.id}
                 agent={agent}
                 onError={onError}
-                onRemoved={reload}
+                onRemoved={() => {
+                  // Its command is for an agent that no longer exists.
+                  if (agent.id === minted?.id) setMinted(null);
+                  reload();
+                }}
                 act={act}
               />
             ))}

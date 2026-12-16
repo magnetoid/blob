@@ -15,8 +15,10 @@ from uuid import uuid4
 
 import asyncpg
 import httpx
+from sqlalchemy import text as sql_text
 
 from blob_api.config import settings
+from blob_api.db.engine import SessionFactory
 from blob_api.main import app
 
 API_DIR = Path(__file__).resolve().parent.parent
@@ -244,3 +246,22 @@ async def workspace_id_of(client: Client) -> str:
     """The workspace this client is signed into."""
     boot = (await client.get("/api/bootstrap")).body
     return str(boot["workspace"]["id"])
+
+
+async def turn_on_two_step(email: str) -> None:
+    """Two-step sign-in as `passkeys.two_step_required` reads it: on, with a passkey."""
+    async with SessionFactory() as session, session.begin():
+        await session.execute(
+            sql_text(
+                "INSERT INTO passkey_owners (email, user_handle, two_step)"
+                " VALUES (:email, :handle, true)"
+            ),
+            {"email": email, "handle": b"\x01"},
+        )
+        await session.execute(
+            sql_text(
+                "INSERT INTO passkeys (id, email, credential_id, public_key, name)"
+                " VALUES (:id, :email, :credential, :key, 'Laptop')"
+            ),
+            {"id": str(uuid4()), "email": email, "credential": b"cred", "key": b"key"},
+        )

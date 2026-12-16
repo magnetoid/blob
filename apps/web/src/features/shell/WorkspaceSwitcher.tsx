@@ -49,7 +49,7 @@ export function WorkspaceSwitcher({ name }: { name: string }) {
       trigger={
         <Button variant="ghost" className="min-w-0 gap-1.5 px-1.5 text-base font-bold">
           <span className="truncate max-sm:sr-only">{name}</span>
-          <ChevronDownIcon size="sm" className="text-muted-foreground" />
+          <ChevronDownIcon size="sm" className="text-(--ground-muted)" />
         </Button>
       }
     />

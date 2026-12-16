@@ -14,6 +14,7 @@ from __future__ import annotations
 import logging
 from datetime import UTC, datetime
 
+from ..config import settings
 from ..db.engine import session_scope, transaction
 from ..lib import mail
 from ..lib.redis import redis
@@ -63,15 +64,33 @@ async def send_away_mail(now: datetime | None = None) -> int:
         async with session_scope() as session:
             items = await away_mail.waiting(session, person.user_id)
         if items:
-            email = away_mail.compose(person, items)
-            went = await mail.send_mail(
-                person.email, email.subject, email.body, headers=email.headers
+            # With replies by email on (ADR 0044), one answerable email per conversation;
+            # off, the one digest ADR 0036 describes, byte for byte as before.
+            emails = (
+                away_mail.compose_all(person, items, now=now)
+                if settings.reply_by_email_enabled
+                else [away_mail.compose(person, items)]
             )
-            if not went:
+            refused = False
+            for email in emails:
+                extra: dict[str, str] = {}
+                if email.message_id:
+                    extra["message_id"] = email.message_id
+                if email.reply_to:
+                    extra["reply_to"] = email.reply_to
+                went = await mail.send_mail(
+                    person.email, email.subject, email.body, headers=email.headers, **extra
+                )
+                if not went:
+                    # The queue is kept, so the next run may repeat an email that did go:
+                    # a duplicate notice is better than a lost one.
+                    refused = True
+                    break
+                sent += 1
+            if refused:
                 await redis.set(PAUSE_KEY, "1", ex=PAUSE_SEC)
                 log.warning("away mail paused for %d minutes: the mail server refused", 15)
                 break
-            sent += 1
         async with transaction() as (session, _after):
             await away_mail.clear(session, person.user_id, up_to=now)
     return sent

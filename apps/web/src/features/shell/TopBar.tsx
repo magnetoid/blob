@@ -80,7 +80,7 @@ export function TopBar({ onFeedback, view, minimal = false, brand = true, onSear
               folds the list is the button beside it. */}
           <span
             aria-hidden="true"
-            className="grid size-6 flex-none place-items-center rounded-md bg-(--blob-accent) text-sm leading-none font-bold text-(--blob-accent-contrast) select-none"
+            className="grid size-6 flex-none place-items-center rounded-md bg-sidebar-primary text-sm leading-none font-bold text-sidebar-primary-foreground select-none"
           >
             {workspaceName.trim().charAt(0).toUpperCase() || 'B'}
           </span>
@@ -105,7 +105,7 @@ export function TopBar({ onFeedback, view, minimal = false, brand = true, onSear
           {isAdmin && (
             <Button
               variant="ghost"
-              className="text-muted-foreground max-md:w-8 max-md:px-0"
+              className="text-(--ground-muted) max-md:w-8 max-md:px-0"
               onClick={() => navigate('/admin/invitations')}
               aria-label="Invite people"
               title="Invite people"
@@ -120,7 +120,7 @@ export function TopBar({ onFeedback, view, minimal = false, brand = true, onSear
           <nav aria-label="Views" className="flex items-center gap-0.5 md:ml-2">
             <Button
               variant="ghost"
-              className="aria-pressed:bg-sidebar-accent aria-pressed:text-primary max-md:w-8 max-md:px-0"
+              className="aria-pressed:bg-sidebar-accent aria-pressed:text-sidebar-primary max-md:w-8 max-md:px-0"
               aria-pressed={view === 'messages' || view === 'channel'}
               onClick={() => navigate(pathForView('messages'))}
               title="Messages"
@@ -130,7 +130,7 @@ export function TopBar({ onFeedback, view, minimal = false, brand = true, onSear
             </Button>
             <Button
               variant="ghost"
-              className="aria-pressed:bg-sidebar-accent aria-pressed:text-primary max-md:w-8 max-md:px-0"
+              className="aria-pressed:bg-sidebar-accent aria-pressed:text-sidebar-primary max-md:w-8 max-md:px-0"
               aria-pressed={view === 'search'}
               onClick={search}
               title="Search"
@@ -142,7 +142,7 @@ export function TopBar({ onFeedback, view, minimal = false, brand = true, onSear
           <div className="flex-1" />
           <Button
             variant="ghost"
-            className="text-muted-foreground max-md:w-8 max-md:px-0"
+            className="text-(--ground-muted) max-md:w-8 max-md:px-0"
             onClick={onFeedback}
             title="Report a bug or send feedback"
           >
@@ -232,11 +232,11 @@ function AccountControl({ onFeedback }: { onFeedback: () => void }) {
           {unseenRelease && (
             <span
               data-slot="release-dot"
-              className="size-1.5 flex-none rounded-full bg-(--blob-accent)"
+              className="size-1.5 flex-none rounded-full bg-sidebar-primary"
               aria-hidden="true"
             />
           )}
-          <ChevronDownIcon size="sm" className="text-muted-foreground max-md:hidden" />
+          <ChevronDownIcon size="sm" className="text-(--ground-muted) max-md:hidden" />
         </Button>
       }
     />

@@ -21,7 +21,7 @@ Read before changing the equivalent code: the traps list in
 FastAPI's 422 vs the client's 400, `isoformat()` precision, the partial display-name
 index, the asyncpg uuid codec, AG-UI's SCREAMING_SNAKE wire values, and the Coolify and
 firewall mistakes that took production down. `.torsor/architecture/decisions/` holds the
-forty-three ADRs; the principles below are their summary, not a substitute. 0043 is the
+forty-four ADRs; the principles below are their summary, not a substitute. 0043 is the
 design layer (shadcn's look, below) and 0013–0020,
 0022–0030 and 0040 are the agentic surface — chains, work channels, summaries and nudges, the MCP
 caller, whose an agent is, that Blob ships no agent of its own (0019), how an agent hands
@@ -406,6 +406,17 @@ inside an unfollowed thread is the channel's badge cleared since it arrived, bec
 reading such a thread records nothing. The unsubscribe token's key is derived for that
 purpose alone — never sign a new kind of token with the raw `SESSION_SECRET` beside it.
 
+**Reply by email** (`services/mail_replies.py`, `jobs/mail_replies.py`, `lib/imap.py`,
+`lib/mail_reply_text.py`, ADR 0044) is on only with `IMAP_*` set. Then an away email is one
+per conversation (five a window, the rest one digest) and its own `Message-ID` carries a
+reply token — its own key derivation, one person, one channel, a thread or none, seven
+days. The worker reads only headers for every new mail and never fetches, flags or answers
+one without a token: on Hadley the mailbox is also a person's. `receive` re-checks
+everything the app would (and two-step accounts get no token at all), stores files only
+after access passes, and posts through `messages.send` + `announce` with the hashed inbound
+`Message-ID` as `client_msg_id` and as the `mail_replies` ledger key, so a mailbox read
+twice posts once. Nothing in `lib/imap.py` may change a mail it was not told to.
+
 **Drafts follow their author** (`lib/drafts.ts`, `lib/draftSync.ts`, `routers/drafts.py`,
 ADR 0037). The composer is drawn from the store's draft map, so a remote copy must never
 replace text being typed: an entry this tab typed and the server has not confirmed is
@@ -512,18 +523,22 @@ structure tokens are elevation (`--elev-1..3`), radius (`--blob-radius-xs..lg` a
 AA: `--muted-foreground` is 0.54 where b0 has 0.556 (b0's own is 4.34:1 on its `--muted`),
 and `--destructive` is `oklch(0.54 0.22 27.3)` where b0 has `0.577 0.245 27.325` (b0's is
 4.13:1 on the 8% tint of itself that Blob's pills and badges sit on): `theme.test.ts`
-measures both.
+measures both. A third departure is structural: `--sidebar-primary` and its foreground
+follow `--primary`'s pair in both modes, where b0 has a literal in light and a blue in
+dark, because the ground's brand reads them and a theme that sets only `--primary` must
+keep its brand there.
 Eight rules the file will not tell you on its own:
 
 * **The themeable colour names are a contract with the server.** They are shadcn's colour
-  names (`--background`, `--primary`, `--muted-foreground` …) plus Blob's presence and
-  unread extras — 36, allowlisted by string in `services/themes.py` and grouped for the
-  theme editor by name in its `TOKEN_GROUPS`, not by position, so adding one moves nothing.
+  names (`--background`, `--primary`, `--muted-foreground` …) plus Blob's extras,
+  presence, unread and the sidebar's secondary text — 37, allowlisted by string in
+  `services/themes.py` and grouped for the theme editor by name in its `TOKEN_GROUPS`, not
+  by position, so adding one moves nothing.
   A stored theme is keyed by them, so renaming or dropping one needs a data migration
   (0078 rekeyed every stored theme and replaced the twelve presets, which a migration
-  holds a frozen copy of — change a preset in a new one, not in 0078; its `downgrade` puts
-  the old names back best-effort, and rolling back an image past it means `alembic
-  downgrade 0077` from the new one first, ADR 0043). A themed *value* is
+  holds a frozen copy of — change a preset in a new one, as 0080 does, not in 0078; its
+  `downgrade` puts the old names back best-effort, and rolling back an image past it means
+  `alembic downgrade 0077` from the new one first, ADR 0043). A themed *value* is
   hex, `rgb()` or `oklch()`, literal numbers and ASCII only: the grammar refuses
   `color-mix()`, `var()` and `calc()`, though app.css may use them. Only colour is
   themeable; `--radius` and everything else in theme.css and tokens.css is structure and
@@ -544,9 +559,15 @@ Eight rules the file will not tell you on its own:
   scrolls in it. For `.pane` and `.panel` it is a rule about those selectors with nothing
   wrapped round them and no `overflow: hidden` — the header's menus and the message toolbar
   overhang the card — so a view root sets no margin, radius or background of its own, and
-  anything that paints to the card's edge clips itself (the file panel does). A row on the
-  ground hovers, selects and presses with `--ground-*`, mixed against whatever the ground
-  is: the palette's washes were tuned on near-white and vanish on the tint.
+  anything that paints to the card's edge clips itself (the file panel does). Everything on
+  the ground draws with the sidebar's own colours and never the page's
+  (`styles/ground.test.ts` scans the files that draw there): hover and press are
+  `--sidebar-foreground` at 6% and 10% (`--ground-hover|press`), secondary text is
+  `--ground-muted` (`--sidebar-muted-foreground`, which a theme may set and is otherwise
+  mixed from `--sidebar-foreground` at 60%), the row you are on is `--ground-selected` —
+  `--sidebar-primary` at 13% — with `--sidebar-primary` text, and badges are
+  `--sidebar-primary` with its foreground. Legacy CSS on the ground reads the `--*-on-ground` bridges. A ghost button
+  on the ground still hovers with the page's wash — a known gap.
 * **Dialogs, menus and popovers are Base UI's, and never on the first load.** They come
   from one lazy chunk: `components/overlays/index.ts` is its barrel, `lib/overlays.ts` the
   only module that imports it (dynamically, preloaded once the page is idle, but not on the
