@@ -21,6 +21,7 @@ from ..schemas.requests import (
     UpdateChannelInput,
 )
 from ..services import channels as channel_service
+from ..services import messages as message_service
 from ..services import saved as saved_service
 from ..services import users as user_service
 from ..services.serialize import channel_event, membership_event
@@ -278,6 +279,17 @@ async def add_members(
         if access.kind in ("dm", "group_dm"):
             raise forbidden("Start a new group message instead of adding people to this one.")
 
+        # Asked before they are added, so that somebody who was here all along — and has
+        # heard the message already — is not among them.
+        here = set(await channel_service.member_ids(session, channel_id))
+        named = (
+            await message_service.named_by(
+                session, payload.answering, channel_id=channel_id, author_id=user.id
+            )
+            if payload.answering is not None
+            else []
+        )
+        late = [member_id for member_id in named if member_id in set(payload.user_ids) - here]
         await channel_service.add_members(session, channel_id, payload.user_ids)
         for member_id in payload.user_ids:
             await plugin_events.emit(
@@ -303,6 +315,11 @@ async def add_members(
                     hub.to_users([member_id], channel_event("channel.created", view))
                     hub.to_users([member_id], membership_event(view))
             fire_and_forget(enqueue("deliver_plugin_events"))
+            if late:
+                # Past COMMIT, when the agents are members: a run for one that is not says
+                # nothing and leaves no trace (`agui_outcome._gather`), which is how the
+                # mention went unanswered the first time.
+                fire_and_forget(enqueue("agui_run", payload.answering, None, late))
 
         after.add(broadcast)
     return OkOut()

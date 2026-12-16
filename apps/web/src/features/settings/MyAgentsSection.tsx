@@ -1,8 +1,8 @@
 /** Your own agents.
  *
  * Until this existed a personal agent was something an admin installed and then handed
- * to you. This is the member's door: name an agent, paste the one command that comes back
- * on the machine it runs on, and the card says when it has connected. It is yours from the
+ * to you. This is the member's door, and the window behind "Connect an agent" is the same
+ * one the sidebar opens (`features/agentic/ConnectAgentDialog.tsx`). It is yours from the
  * first mention — it answers you and whoever you lend it to with /allow, and nobody else —
  * because the server sets the owner in the same transaction that creates it.
  *
@@ -12,10 +12,10 @@
  * offered, for the same reason an admin may not add an app somewhere they cannot read.
  */
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { api, type AgentLoan, type AppChannel, type MyAgent } from "../../lib/api.ts";
-import { showDirectMessage } from "../../lib/navigation.ts";
-import { DesktopAgentSetup } from '../agentic/DesktopAgentSetup.tsx';
+import { useStore } from "../../lib/store.ts";
+import { useConnectAgent } from "../agentic/useConnectAgent.tsx";
 import { MemoryList } from "../agentic/MemoryList.tsx";
 import { NoteList } from "../agentic/NoteList.tsx";
 import type { ConsoleSectionProps } from "../console/ConsoleShell.tsx";
@@ -24,18 +24,7 @@ import { useAdminAction, useAdminData } from "../console/hooks.ts";
 import { UsageTable } from "../console/UsageTable.tsx";
 import { Badge } from "../../components/ui/badge.tsx";
 import { Button } from "../../components/ui/button.tsx";
-import { Input } from "../../components/ui/input.tsx";
 import { ItemActions, ItemContent, ItemDescription, ItemTitle } from "../../components/ui/item.tsx";
-
-/** How soon after one look at a new agent the page looks again, until it has connected. */
-const WAITING_MS = 3000;
-
-interface Minted {
-  id: string;
-  name: string;
-  botToken: string;
-  signingSecret: string;
-}
 
 export function MyAgentsSection({ onError }: ConsoleSectionProps) {
   const { data, loading, reload } = useAdminData(
@@ -45,98 +34,34 @@ export function MyAgentsSection({ onError }: ConsoleSectionProps) {
     "Could not load your agents.",
   );
   const act = useAdminAction(onError, reload);
-  const [name, setName] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [minted, setMinted] = useState<Minted | null>(null);
+  const ownAgentsAllowed = useStore((s) => s.ownAgentsAllowed);
+  const { connect, dialog } = useConnectAgent(reload);
   const agents = data?.agents ?? [];
-  const usable = name.trim().length >= 3 && !busy;
-  const connected = agents.find((agent) => agent.id === minted?.id);
-  const waiting = minted !== null && !connected?.online;
-
-  // Counted from the end of one look to the start of the next, so a server slower than
-  // the interval is still heard: starting a look drops the one before it.
-  useEffect(() => {
-    if (!waiting || loading) return;
-    const timer = window.setTimeout(reload, WAITING_MS);
-    return () => window.clearTimeout(timer);
-  }, [waiting, loading, reload]);
-
-  async function attach() {
-    if (!usable) return;
-    setBusy(true);
-    onError(null);
-    try {
-      const attached = await api.agents.attach(name.trim());
-      setMinted({
-        id: attached.agent.id,
-        name: attached.agent.name,
-        botToken: attached.botToken,
-        signingSecret: attached.signingSecret,
-      });
-      setName("");
-      reload();
-    } catch (err) {
-      onError(
-        err instanceof Error
-          ? err.message
-          : "That agent could not be registered.",
-      );
-    } finally {
-      setBusy(false);
-    }
-  }
 
   return (
     <div className="flex flex-col gap-6">
+      {dialog}
       <Card
-        title="Connect an agent"
+        title="Your agents"
         description={
           <>
-            For an agent on your own computer. Name it, then paste one command
-            where it runs. It answers only you — lend it to somebody in a channel
-            with <code>/allow</code>.
+            An agent on your own computer, as a member of this workspace. It answers only you —
+            lend it to somebody in a channel with <code>/allow</code>.
           </>
         }
+        actions={
+          ownAgentsAllowed ? (
+            <Button onClick={() => connect()}>Connect an agent</Button>
+          ) : undefined
+        }
       >
-        <div className="flex gap-2">
-          <Input
-            value={name}
-            placeholder="What is it called?"
-            aria-label="Agent name"
-            onChange={(event) => setName(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Enter") void attach();
-            }}
-          />
-          <Button disabled={!usable} onClick={() => void attach()}>
-            {busy ? "Registering…" : "Get the command"}
-          </Button>
-        </div>
-      </Card>
-
-      {minted && (
-        // The setup is the agents console's own markup (features/agentic/), still drawn by
-        // the legacy stylesheet, so it sits in an island.
-        <div data-legacy>
-          <DesktopAgentSetup
-            agentName={minted.name}
-            botToken={minted.botToken}
-            signingSecret={minted.signingSecret}
-            bridgeHref="/api/agents/bridge"
-            online={connected?.online ?? false}
-            onMessage={
-              connected?.botUserId
-                ? () => void act(() => showDirectMessage(connected.botUserId!))
-                : undefined
-            }
-          />
-        </div>
-      )}
-
-      <Card title="Your agents">
         {loading && agents.length === 0 && <CardNotice>Loading…</CardNotice>}
         {!loading && agents.length === 0 && (
-          <CardNotice>None yet. Connect one above and it will appear here.</CardNotice>
+          <CardNotice>
+            {ownAgentsAllowed
+              ? "None yet. Name it, paste one command where it runs, and it is here."
+              : "This server does not let agents connect from a person’s own computer. Its administrator can change that."}
+          </CardNotice>
         )}
         {agents.length > 0 && (
           <CardRows>
@@ -145,11 +70,7 @@ export function MyAgentsSection({ onError }: ConsoleSectionProps) {
                 key={agent.id}
                 agent={agent}
                 onError={onError}
-                onRemoved={() => {
-                  // Its command is for an agent that no longer exists.
-                  if (agent.id === minted?.id) setMinted(null);
-                  reload();
-                }}
+                onConnect={ownAgentsAllowed ? () => connect(agent) : undefined}
                 act={act}
               />
             ))}
@@ -297,12 +218,13 @@ function RememberedCard({ onError }: { onError: (message: string | null) => void
 function AgentRow({
   agent,
   onError,
-  onRemoved,
+  onConnect,
   act,
 }: {
   agent: MyAgent;
   onError: (message: string | null) => void;
-  onRemoved: () => void;
+  /** Opens the window that connects it again; absent where none may connect. */
+  onConnect: (() => void) | undefined;
   act: (work: () => Promise<unknown>) => Promise<void>;
 }) {
   const [open, setOpen] = useState(false);
@@ -325,6 +247,9 @@ function AgentRow({
     "Could not load channels.",
   );
   const channelAct = useAdminAction(onError, channels.reload);
+  // One an admin installed and handed over is called by Blob: it holds no connection, so
+  // "not connected" would be a fault it does not have.
+  const dialsIn = agent.runtime === "socket";
 
   // A row of the "Your agents" list, with its channels opening under it.
   return (
@@ -332,16 +257,11 @@ function AgentRow({
       <ItemContent>
         <ItemTitle>
           {agent.name}
-          <Badge
-            variant={agent.online ? "secondary" : "outline"}
-            title={
-              agent.online
-                ? "Holding a connection to Blob"
-                : "Not connected — run the bridge next to the agent"
-            }
-          >
-            {agent.online ? "connected" : "not connected"}
-          </Badge>
+          {dialsIn && (
+            <Badge variant={agent.online ? "secondary" : "outline"}>
+              {agent.online ? "connected" : "not connected"}
+            </Badge>
+          )}
           {agent.status !== "enabled" && (
             <Badge variant="outline">{agent.status.replace("_", " ")}</Badge>
           )}
@@ -352,6 +272,11 @@ function AgentRow({
         </ItemDescription>
       </ItemContent>
       <ItemActions>
+        {dialsIn && !agent.online && agent.status === "enabled" && onConnect && (
+          <Button variant="outline" aria-label={`Connect ${agent.name}`} onClick={onConnect}>
+            Connect
+          </Button>
+        )}
         {/* The label stays; `aria-expanded` says which way the press goes. */}
         <Button variant="ghost" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
           Channels
@@ -367,12 +292,7 @@ function AgentRow({
           <>
             <Button
               variant="destructive"
-              onClick={() =>
-                void act(async () => {
-                  await api.agents.detach(agent.id);
-                  onRemoved();
-                })
-              }
+              onClick={() => void act(() => api.agents.detach(agent.id))}
             >
               Remove {agent.name}
             </Button>

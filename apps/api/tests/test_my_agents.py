@@ -17,6 +17,8 @@ import pytest_asyncio
 from sqlalchemy import text
 
 from blob_api.db.engine import SessionFactory
+from blob_api.lib.errors import AppError
+from blob_api.plugins.auth import resolve_bot
 from blob_api.realtime import hub
 from blob_api.routers.my_agents import PERSONAL_SCOPES
 from blob_api.services import agent_access
@@ -256,6 +258,83 @@ class TestWhereItGoes:
 
         # 404, because the channel's existence is the private part.
         assert refused.status == 404, refused.body
+
+    async def test_the_channel_is_told_when_it_comes_and_goes(
+        self, team: dict, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # Nobody was, so the member list of everybody in the room was a reload behind, and
+        # `@` went on ranking an agent that had just been added as one that was not there.
+        attached = await attach(team["marko"])
+        bot_id = attached["agent"]["botUserId"]
+        path = f"/api/agents/mine/{attached['agent']['id']}/channels/{team['general']}"
+        sent: list[tuple[str, Any]] = []
+        monkeypatch.setattr(hub, "to_channel", lambda cid, event: sent.append((cid, event)))
+
+        assert (await team["marko"].post(path)).status == 200
+        assert (await team["marko"].delete(path)).status == 200
+
+        assert sent == [
+            (team["general"], {"t": t, "channelId": team["general"], "userId": bot_id})
+            for t in ("member.joined", "member.left")
+        ]
+
+
+class TestConnectingItAgain:
+    """The command is shown once. Closing it used to cost you the agent."""
+
+    async def test_a_new_command_replaces_the_one_before(self, team: dict) -> None:
+        first = await attach(team["marko"])
+        agent_id = first["agent"]["id"]
+
+        answer = await team["marko"].post(f"/api/agents/mine/{agent_id}/connection")
+
+        assert answer.status == 200, answer.body
+        again = answer.body
+        # The same agent: its name, its channels and what it remembers are still its own.
+        assert again["agent"]["id"] == agent_id
+        assert again["agent"]["botUserId"] == first["agent"]["botUserId"]
+        assert again["signingSecret"] != first["signingSecret"]
+        assert (await resolve_bot(again["botToken"])).plugin_id == agent_id
+        with pytest.raises(AppError):
+            await resolve_bot(first["botToken"])
+
+    async def test_it_is_only_mine_to_ask_for(self, team: dict) -> None:
+        attached = await attach(team["marko"])
+        path = f"/api/agents/mine/{attached['agent']['id']}/connection"
+
+        assert (await team["ana"].post(path)).status == 404
+        # The owner of the workspace included: it would be a way to answer as my agent.
+        assert (await team["owner"].post(path)).status == 404
+        assert await resolve_bot(attached["botToken"])
+
+    async def test_one_that_blob_calls_keeps_its_token(self, team: dict) -> None:
+        # Installed by an admin and handed over. Its token is on a server somewhere, and a
+        # new one would cut it off with nothing on this side to run.
+        attached = await attach(team["marko"])
+        agent_id = attached["agent"]["id"]
+        async with SessionFactory() as session:
+            await session.execute(
+                text(
+                    "UPDATE plugins SET runtime = 'external',"
+                    " request_url = 'https://agent.example.com' WHERE id = :id"
+                ),
+                {"id": agent_id},
+            )
+            await session.commit()
+
+        refused = await team["marko"].post(f"/api/agents/mine/{agent_id}/connection")
+
+        assert refused.status == 400, refused.body
+        assert refused.body["error"]["code"] == "no_socket"
+        assert await resolve_bot(attached["botToken"])
+
+    async def test_a_workspace_that_stopped_allowing_it_refuses(self, team: dict) -> None:
+        attached = await attach(team["marko"])
+        await allow_policy(team["workspace_id"], may_connect_socket_agents=False)
+
+        refused = await team["marko"].post(f"/api/agents/mine/{attached['agent']['id']}/connection")
+
+        assert refused.status == 403, refused.body
 
 
 class TestTheSeededName:

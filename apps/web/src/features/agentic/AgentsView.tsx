@@ -32,6 +32,7 @@ import { RunHistoryDialog } from '../messages/RunHistoryDialog.tsx';
 import { formatRelative } from '../messages/messageFormatting.ts';
 import { formatMoment } from '../../lib/format.ts';
 import { standingOf, type Standing } from './standing.ts';
+import { useConnectAgent } from './useConnectAgent.tsx';
 
 /** Newest first, the order every standing reads its runs in. */
 const newest = (a: AgentRunView, b: AgentRunView) => b.startedAt.localeCompare(a.startedAt);
@@ -61,7 +62,7 @@ export function AgentsView() {
   const me = useStore((s) => s.currentUser);
   const [history, setHistory] = useState<WorkspaceAgent | null>(null);
 
-  const { data: agents, error } = useFetch(
+  const { data: agents, error, reload } = useFetch(
     async (): Promise<WorkspaceAgent[]> => (await api.agents.list()).agents,
     [me?.id],
   );
@@ -77,16 +78,24 @@ export function AgentsView() {
   );
   const runs = useStandingRuns(me?.id ?? null);
   const isAdmin = me?.role === 'admin' || me?.role === 'owner';
+  const ownAgentsAllowed = useStore((s) => s.ownAgentsAllowed);
+  // One just connected belongs in the list behind the window.
+  const { connect, dialog } = useConnectAgent(reload);
 
   return (
     <main className="pane">
       <header className="pane-header">
-        <div className="min-0">
+        <div className="grow min-0">
           <div className="pane-heading">
             <h1 className="pane-title">Agents</h1>
           </div>
           <div className="pane-sub">Who you can ask, what each one does, and what it is doing now</div>
         </div>
+        {ownAgentsAllowed && (
+          <button type="button" className="btn" onClick={() => connect()}>
+            Connect an agent
+          </button>
+        )}
       </header>
 
       <div className="search-results">
@@ -95,8 +104,8 @@ export function AgentsView() {
 
         {agents?.length === 0 && (
           <EmptyState mark={<SparkIcon size="xl" />} title="No agents you can ask yet">
-            An admin adds the workspace&apos;s agents under Agents &amp; apps, and you can
-            connect one of your own in Settings → My agents.
+            An admin adds the workspace&apos;s agents under Agents &amp; apps
+            {ownAgentsAllowed ? ', and you can connect one from your own computer' : ''}.
           </EmptyState>
         )}
 
@@ -124,6 +133,7 @@ export function AgentsView() {
           />
         )}
       </DialogPresence>
+      {dialog}
     </main>
   );
 }

@@ -2509,6 +2509,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/agents/mine/{agent_id}/connection": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reconnect
+         * @description A new token and secret for an agent you already have.
+         *
+         *     Both are shown once, so a command that was closed, or a computer that was replaced,
+         *     used to mean removing the agent and making another — and losing its name, its channels
+         *     and what it remembers. The ones before stop working: there is one command for an agent,
+         *     and it is the last one its owner was given. A bridge that is connected stays so until
+         *     it next drops.
+         */
+        post: operations["reconnect_api_agents_mine__agent_id__connection_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/agents/mine/{agent_id}/loans": {
         parameters: {
             query?: never;
@@ -5318,6 +5344,8 @@ export interface components {
         };
         /** AddMembersInput */
         AddMembersInput: {
+            /** Answering */
+            answering?: string | null;
             /** Userids */
             userIds: string[];
         };
@@ -6030,6 +6058,11 @@ export interface components {
             mutedGroupIds?: string[];
             /** Mygroupids */
             myGroupIds?: string[];
+            /**
+             * Ownagentsallowed
+             * @default false
+             */
+            ownAgentsAllowed: boolean;
             /** Recentmentiongroupids */
             recentMentionGroupIds?: string[];
             /** Recentmentionuserids */
@@ -7990,6 +8023,8 @@ export interface components {
             name: string;
             /** Online */
             online: boolean;
+            /** Runtime */
+            runtime: string;
             /** Slug */
             slug: string;
             /** Status */
@@ -14803,6 +14838,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OkOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reconnect_api_agents_mine__agent_id__connection_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                agent_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttachedOut"];
                 };
             };
             /** @description Validation Error */

@@ -15,7 +15,7 @@
  * its route wants the session cookie, which the browser has and a terminal does not.
  */
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 interface Props {
   agentName: string;
@@ -24,10 +24,6 @@ interface Props {
   signingSecret: string | null;
   /** Where to fetch the bridge from. The admin route by default; a member has their own. */
   bridgeHref?: string;
-  /** Whether it is connected now, where the page can tell. Left out, nothing is said. */
-  online?: boolean;
-  /** Opens the conversation with it, once it is connected. */
-  onMessage?: () => void;
 }
 
 /** Where Janus serves AG-UI when it runs locally, and what the bridge assumes when it is
@@ -45,16 +41,38 @@ function powerShellString(value: string): string {
   return `'${value.replaceAll("'", "''")}'`;
 }
 
-export function DesktopAgentSetup({
+/** The command as the admin console hands it over: a card of its own on the page, beside
+ * the rest of what an app has just been given. */
+export function DesktopAgentSetup(props: Props) {
+  return (
+    <div className="admin-secret-card block">
+      <div className="admin-row-title">Connect {props.agentName}</div>
+      <AgentCommand {...props} />
+      <p className="pref-hint" style={{ margin: '10px 0 0' }}>
+        To use {props.agentName} in a channel, add it there. It never sees a mention in a
+        channel it is not in.
+      </p>
+    </div>
+  );
+}
+
+/** The command, how to run it, and what fewer people need. */
+export function AgentCommand({
   agentName,
   botToken,
   signingSecret,
   bridgeHref = '/api/admin/plugins/bridge',
-  online,
-  onMessage,
-}: Props) {
+  focusCopy = false,
+}: Props & {
+  /** Where the command is the whole of what is on screen: one press of Return takes it. */
+  focusCopy?: boolean;
+}) {
   const [agentUrl, setAgentUrl] = useState(DEFAULT_AGENT_URL);
   const [copied, setCopied] = useState(false);
+  const copyRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (focusCopy) copyRef.current?.focus();
+  }, [focusCopy]);
 
   const origin = window.location.origin;
   const address = agentUrl.trim() || DEFAULT_AGENT_URL;
@@ -94,40 +112,28 @@ export function DesktopAgentSetup({
   }
 
   return (
-    <div className="admin-secret-card block">
-      <div className="admin-row-title">Connect {agentName}</div>
+    <div>
       <div className="admin-row-meta" style={{ marginBottom: 12 }}>
-        Paste this into a terminal on the Mac or Linux computer {agentName} runs on.
+        On the Mac or Linux computer {agentName} runs on, open Terminal, paste this and press
+        Return.
       </div>
 
       <pre className="admin-command-block is-one-line">
         <code>{command}</code>
       </pre>
 
-      <button type="button" className="btn btn-primary" onClick={() => void copy()}>
+      <button
+        ref={copyRef}
+        type="button"
+        className="btn btn-primary"
+        onClick={() => void copy()}
+      >
         {copied ? 'Copied' : 'Copy command'}
       </button>
 
-      {online !== undefined && (
-        // Always in the page, so that the change is announced when it comes.
-        <p className="agent-connect-status" role="status">
-          <span className="agent-connect-dot" data-online={online} aria-hidden="true" />
-          {online ? `${agentName} is connected.` : `Waiting for ${agentName} to connect…`}
-          {online && onMessage && (
-            <button type="button" className="btn btn-ghost" onClick={onMessage}>
-              Message {agentName}
-            </button>
-          )}
-        </p>
-      )}
-
       <p className="pref-hint" style={{ margin: '10px 0 0' }}>
-        Leave that terminal open: {agentName} is online while the command runs. The command
-        holds {agentName}&rsquo;s password and is shown only now, so do not share it.
-      </p>
-      <p className="pref-hint" style={{ margin: '10px 0 0' }}>
-        To use {agentName} in a channel, add it there first. It never sees a mention in a
-        channel it is not in.
+        Leave Terminal open: {agentName} is online while the command runs. The command holds{' '}
+        {agentName}&rsquo;s password, so do not share it.
       </p>
 
       <details className="agent-connect-more">

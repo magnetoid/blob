@@ -11,6 +11,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Message } from "@blob/shared";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { MessageRow } from "./MessageRow.tsx";
+import { ConnectAgain } from "../agentic/ConnectAgain.tsx";
 import { AgentRunCardById } from "./AgentRunCard.tsx";
 import { flashMessage } from "../../lib/navigation.ts";
 import { useStore } from "../../lib/store.ts";
@@ -520,6 +521,7 @@ export function MessageList({
                     runId={runId}
                     compact
                     isTabStop={message.id === effectiveTabStopId}
+                    OnFailed={ConnectAgain}
                   />
                 ))}
               </div>

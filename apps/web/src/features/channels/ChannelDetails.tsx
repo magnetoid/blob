@@ -69,6 +69,17 @@ export function ChannelDetails({ channel, onClose, onMembers }: Props) {
     if (memberIds) onMembers(memberIds);
   }, [memberIds, onMembers]);
 
+  // The agents that would answer you and are not here yet, offered before anything is
+  // typed: an agent hears a mention only where it is a member, and this is where somebody
+  // wondering why theirs says nothing comes to look. The server's list, because somebody
+  // else's own agent would join and stay silent.
+  const mayAdd = !archived && currentUser?.role !== 'guest';
+  const { data: askable } = useFetch(
+    async (): Promise<string[]> =>
+      mayAdd ? (await api.agents.list()).agents.map((agent) => agent.botUserId) : [],
+    [mayAdd],
+  );
+
   const members = useMemo(
     () =>
       (memberIds ?? [])
@@ -83,13 +94,20 @@ export function ChannelDetails({ channel, onClose, onMembers }: Props) {
   const candidates = useMemo(() => {
     const inHere = new Set(memberIds ?? []);
     const needle = query.trim().toLowerCase();
-    if (!needle) return [];
+    if (!needle) {
+      if (memberIds === null) return [];
+      return (askable ?? [])
+        .filter((id) => !inHere.has(id))
+        .map((id) => users[id])
+        .filter((user) => user !== undefined)
+        .sort(byDisplayName);
+    }
     return Object.values(users)
       .filter((user) => !user.deactivated && !inHere.has(user.id))
       .filter((user) => user.displayName.toLowerCase().includes(needle))
       .sort(byDisplayName)
       .slice(0, 6);
-  }, [users, memberIds, query]);
+  }, [users, memberIds, query, askable]);
 
   async function saveTopic() {
     setSavingTopic(true);
@@ -323,7 +341,7 @@ export function ChannelDetails({ channel, onClose, onMembers }: Props) {
 
         {!archived && (
           <label className="field">
-            <span className="field-label">Add someone</span>
+            <span className="field-label">Add a person or an agent</span>
             <input
               className="input"
               value={query}
@@ -343,7 +361,10 @@ export function ChannelDetails({ channel, onClose, onMembers }: Props) {
                 onClick={() => void addPerson(person.id)}
               >
                 <Avatar user={person} size="sm" />
-                <span className="member-name">{person.displayName}</span>
+                <span className="member-name">
+                  {person.displayName}
+                  {person.kind === 'bot' && <span className="muted"> agent</span>}
+                </span>
                 <span className="muted">{adding === person.id ? 'Adding…' : 'Add'}</span>
               </button>
             ))}

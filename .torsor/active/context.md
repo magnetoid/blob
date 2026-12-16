@@ -1660,3 +1660,14 @@ from there on. Things to know before changing it:
   client learns who is here when it loads and draws an unknown id as "Someone".
 * **`agent_bridge.py` ends up inside a shell heredoc** (`tools/connect_script.py`), so it must
   never hold the line `BLOB_AGENT_BRIDGE_END`.
+
+## Connecting and inviting an agent (2026-12-16): what a trial in the app found
+
+* **One import can split the first load's chunk.** `AgentRunCard` is drawn by the consoles too;
+  importing the connect window's opener there (`useConnectAgent`) took Dialog, Icon and the `cn`
+  tables out of the entry chunk into chunks of their own, and the first load grew 3 KB for a
+  button of 0.2. Handed in as a prop by `MessageList`, it costs what it weighs.
+* **A run's row is the room's.** Anything on it is broadcast to the channel, so it can never say
+  whose agent it is; the asker's client asks `api.agents.mine()` instead.
+* **`agui_run` leases a message for five minutes**, and a mention of an absent agent takes that
+  lease and leaves no run. A second go for agents added since needs a lease of its own (`late`).

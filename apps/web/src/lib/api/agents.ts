@@ -84,6 +84,8 @@ export interface MyAgent {
   slug: string;
   name: string;
   description: string | null;
+  /** `socket` for one that dials in; anything else Blob calls, and has no command to run. */
+  runtime: string;
   status: string;
   /** Holding its connection right now. */
   online: boolean;
@@ -105,7 +107,7 @@ export interface WorkspaceAgent {
   online: boolean | null;
 }
 
-interface AttachedAgent {
+export interface AttachedAgent {
   agent: MyAgent;
   /** Shown once: what the bridge dials in with, and what it signs runs with. */
   botToken: string;
@@ -134,6 +136,9 @@ export const agents = {
   usage: (days: 1 | 7 | 30 = 7) =>
     get<UsageReport>(`/api/agents/usage?days=${days}`),
   attach: (name: string) => post<AttachedAgent>("/api/agents/mine", { name }),
+  /** A new command for an agent you have: the one before it stops working. */
+  reconnect: (agentId: string) =>
+    post<AttachedAgent>(`/api/agents/mine/${agentId}/connection`),
   detach: (agentId: string) => del<{ ok: true }>(`/api/agents/mine/${agentId}`),
   /** Who your agent is lent to, and where. */
   loans: (agentId: string) =>

@@ -333,6 +333,7 @@ class TestConfirming:
             ("POST", "/api/invites", {"role": "admin"}),
             ("POST", "/api/admin/plugins", None),
             ("POST", "/api/agents/mine", {"name": "Laptop agent"}),
+            ("POST", "/api/agents/mine/018f0000-0000-7000-8000-000000000000/connection", None),
         ],
     )
     async def test_handing_out_reach_asks(

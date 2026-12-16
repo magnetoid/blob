@@ -14,6 +14,7 @@ import { api, ApiError } from '../../lib/api.ts';
 import { formatMoment } from '../../lib/format.ts';
 import { useStore } from '../../lib/store.ts';
 import { useToasts } from '../../lib/toasts.ts';
+import { ConnectAgain } from '../agentic/ConnectAgain.tsx';
 import { AgentRunCard, SeenLine } from './AgentRunCard.tsx';
 
 afterEach(() => {
@@ -597,5 +598,52 @@ describe('coming back later (ADR 0040)', () => {
     const label = screen.getByText(/^came back /);
     expect(label.textContent).toContain(formatMoment(at));
     expect(screen.queryByText(/answered silently/)).toBeNull();
+  });
+});
+
+describe('an agent that was not there', () => {
+  const AWAY = 'that agent is not connected right now';
+  const gone = (overrides: Partial<AgentRunView> = {}) =>
+    run({ status: 'failed', error: AWAY, ...overrides });
+  const own = { id: 'p1', name: 'Planner', runtime: 'socket', status: 'enabled', online: false };
+
+  function mine(...agents: object[]) {
+    return vi.spyOn(api.agents, 'mine').mockResolvedValue({ agents } as never);
+  }
+
+  it('is said plainly, and its owner may connect it from there', async () => {
+    mine(own);
+    asTheAsker();
+    useStore.setState({ ownAgentsAllowed: true });
+    render(<AgentRunCard run={gone()} OnFailed={ConnectAgain} />);
+    expect(screen.getByText('is not connected')).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Connect Planner' })).toBeTruthy();
+  });
+
+  it.each([
+    ['it is somebody else’s', []],
+    ['it is back already', [{ ...own, online: true }]],
+    ['Blob calls it, and no command would help', [{ ...own, runtime: 'external' }]],
+  ])('offers nothing when %s', async (_why, agents) => {
+    const asked = mine(...agents);
+    asTheAsker();
+    useStore.setState({ ownAgentsAllowed: true });
+    render(<AgentRunCard run={gone()} OnFailed={ConnectAgain} />);
+    await vi.waitFor(() => expect(asked).toHaveBeenCalled());
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(screen.queryByRole('button', { name: 'Connect Planner' })).toBeNull();
+  });
+
+  it.each([
+    ['anybody but the one who asked', gone({ initiatedByUserId: 'u-other' }), {}],
+    ['a run since followed by another', gone(), { r2: run({ id: 'r2', startedAt: '2026-09-06T10:00:00.000Z' }) }],
+    ['another failure', run({ status: 'failed', error: 'boom' }), {}],
+  ])('does not even look for %s', async (_why, failed, agentRuns) => {
+    const asked = mine(own);
+    asTheAsker();
+    useStore.setState({ ownAgentsAllowed: true, agentRuns } as never);
+    render(<AgentRunCard run={failed} OnFailed={ConnectAgain} />);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(asked).not.toHaveBeenCalled();
   });
 });

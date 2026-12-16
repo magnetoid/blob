@@ -319,6 +319,9 @@ class PushUnsubscribeInput(CamelModel):
 
 class AddMembersInput(CamelModel):
     user_ids: list[IdParam] = Field(min_length=1, max_length=50)
+    #: A message of the caller's own that mentioned an agent which was not here to see it.
+    #: Whichever of `user_ids` it named answers it, now that they are.
+    answering: IdParam | None = None
 
 
 class WebhookPostInput(CamelModel):

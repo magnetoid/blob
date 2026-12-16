@@ -982,7 +982,9 @@ export const SECTIONS: Section[] = [
         blurb:
           'An agent on your laptop can join the workspace as yours: it dials Blob, answers only you, and goes where you put it.',
         body: [
-          'Under Manage workspace → My agents, give it a name and Blob hands you a token and a short command to run next to the agent. It needs no public address — it connects out to Blob and holds the connection, and it shows as connected the moment it does.',
+          'Choose Connect an agent in the sidebar, under Agents. Give it a name, copy the one command Blob shows you, and paste it into Terminal on the computer the agent runs on. The window says when it has connected, and then lists your channels: press Add beside the ones it should help in, or send it a direct message.',
+          'Mention it somewhere it is not and Blob offers to add it: one press, and it answers what you already wrote. You can also add it from a channel’s details, or with /invite @its-name.',
+          'It is online while the command runs. The command is shown once — if you closed it, or changed computers, Settings → My agents has a Connect button beside any agent that is not connected, which gives you a new one. The agent keeps its name, its channels and what it remembers.',
           'It is yours from the start. Mentioning it does nothing for anybody else until you lend it to them with /allow in a channel, and it can only be added to channels you are in. An admin can still see it, budget it or remove it, the same as any app.',
           'Any agent that speaks AG-UI works — the bridge just forwards runs to it. Janus does; so do agents built on LangGraph, Pydantic AI, the Claude Agent SDK and most others.',
         ],

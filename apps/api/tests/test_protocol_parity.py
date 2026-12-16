@@ -17,6 +17,7 @@ from pathlib import Path
 
 import pytest
 
+from blob_api.plugins.streams import NOT_CONNECTED
 from blob_api.realtime import protocol
 
 PROTOCOL_TS = Path(__file__).resolve().parents[3] / "packages" / "shared" / "src" / "protocol.ts"
@@ -114,6 +115,10 @@ def test_the_timings_match(source: str, name: str, value: int) -> None:
 
 def test_the_socket_path_matches(source: str) -> None:
     assert _constant(source, "WS_PATH").strip("'\"") == protocol.WS_PATH
+
+
+def test_an_agent_that_is_not_there_is_said_in_the_same_words(source: str) -> None:
+    assert _constant(source, "AGENT_NOT_CONNECTED").strip("'\"") == NOT_CONNECTED
 
 
 def test_every_declared_event_is_actually_emitted() -> None:

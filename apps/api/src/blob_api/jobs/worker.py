@@ -93,7 +93,12 @@ async def transcribe(_ctx: dict[str, Any], message_id: str) -> None:
     await handle_transcribe(message_id)
 
 
-async def agui_run(_ctx: dict[str, Any], message_id: str, parent_run_id: str | None = None) -> None:
+async def agui_run(
+    _ctx: dict[str, Any],
+    message_id: str,
+    parent_run_id: str | None = None,
+    late: list[str] | None = None,
+) -> None:
     """Answer a mention of an AG-UI app's bot.
 
     No cron behind this one, unlike the plugin outbox: there is no durable table of owed
@@ -102,8 +107,11 @@ async def agui_run(_ctx: dict[str, Any], message_id: str, parent_run_id: str | N
     `parent_run_id` is set when the mention came from an agent's own reply, or when the
     message answers a decision an agent was waiting on — the two ways a run can be part
     of a chain rather than the start of one. See ADR 0013.
+
+    `late` names agents the message mentioned that were not in the channel to hear it and
+    have been added since: they answer it, and nobody else is asked again.
     """
-    await handle_agui_run(message_id, parent_run_id)
+    await handle_agui_run(message_id, parent_run_id, late)
 
 
 async def agent_heard(_ctx: dict[str, Any], run_id: str) -> None:

@@ -22,7 +22,7 @@ from . import agent_access, seeded
 
 #: What a member's own agent looks like, from the plugin row and its bot.
 OWNED_AGENT_COLUMNS = (
-    "p.id, p.slug, p.name, p.description, p.status, p.created_at, u.id AS bot_user_id"
+    "p.id, p.slug, p.name, p.description, p.runtime, p.status, p.created_at, u.id AS bot_user_id"
 )
 
 

@@ -151,6 +151,9 @@ export interface State {
   /** Whether the server has a speech service: a voice message says "Transcribing…" until
    * its words arrive, rather than waiting for words that never will. */
   transcriptionEnabled: boolean;
+  /** Whether you may connect an agent of your own. Without it nothing offers to, since the
+   * only answer would be a refusal. */
+  ownAgentsAllowed: boolean;
   /** Who may use @channel, @here and @everyone in this workspace (M3 · B3). */
   everyoneMentions: "everyone" | "admins";
   /** How long this workspace keeps messages and files, and whether you are on legal hold
@@ -294,13 +297,14 @@ export interface State {
   leaveChannel: (channelId: string) => Promise<void>;
   loadOlder: (channelId: string) => Promise<void>;
   openThread: (rootId: string | null) => Promise<void>;
+  /** The message as the server stored it, or null when it is still waiting to go. */
   sendMessage: (
     channelId: string,
     body: string,
     threadRootId?: string | null,
     attachmentIds?: string[],
     alsoInChannel?: boolean,
-  ) => Promise<void>;
+  ) => Promise<Message | null>;
   retryQueuedMessage: (clientMsgId: string) => Promise<void>;
   discardQueuedMessage: (clientMsgId: string) => void;
   messageDeliveryState: (message: Message) => LocalMessageDeliveryStatus | null;
@@ -453,6 +457,7 @@ export const useStore = create<State>((set, get) => ({
   serverCommit: null,
   translationEnabled: false,
   transcriptionEnabled: false,
+  ownAgentsAllowed: false,
   everyoneMentions: "everyone",
   retention: null,
   commands: [],
@@ -505,6 +510,7 @@ export const useStore = create<State>((set, get) => ({
       serverCommit: data.serverCommit ?? null,
       translationEnabled: data.translationEnabled ?? false,
       transcriptionEnabled: data.transcriptionEnabled ?? false,
+      ownAgentsAllowed: data.ownAgentsAllowed ?? false,
       everyoneMentions: data.everyoneMentions ?? "everyone",
       retention: data.retention ?? null,
       users: Object.fromEntries(data.users.map((u) => [u.id, u])),
@@ -1053,7 +1059,7 @@ export const useStore = create<State>((set, get) => ({
     alsoInChannel = false,
   ) => {
     const user = get().currentUser;
-    if (!user) return;
+    if (!user) return null;
 
     const clientMsgId = crypto.randomUUID();
     const optimisticEntry: LocalOutboxEntry = {
@@ -1079,7 +1085,7 @@ export const useStore = create<State>((set, get) => ({
       [clientMsgId]: optimisticEntry,
     }));
 
-    if (optimisticEntry.status === "queued") return;
+    if (optimisticEntry.status === "queued") return null;
 
     try {
       const { message } = await api.messages.send(channelId, {
@@ -1105,6 +1111,7 @@ export const useStore = create<State>((set, get) => ({
       // "did the fold happen?" — and in the ordinary case it did, so this returns
       // without a request.
       if (inChannelHistory(message)) await ensureTailLoaded(set, get, channelId);
+      return message;
     } catch (error) {
       if (isRecoverableSendError(error)) {
         setOutbox(set, get, (outbox) => ({
@@ -1116,7 +1123,7 @@ export const useStore = create<State>((set, get) => ({
             lastError: "Waiting for a stable connection.",
           },
         }));
-        return;
+        return null;
       }
 
       const message =

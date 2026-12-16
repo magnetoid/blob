@@ -506,6 +506,10 @@ class Bootstrap(CamelModel):
     #: Whether this server has a speech service (M3 · B2): with one, a voice message
     #: says "Transcribing…" until its words arrive; without one it is only the recording.
     transcription_enabled: bool = False
+    #: Whether the reader may connect an agent of their own here: the app policy allows
+    #: agents that dial in, and they are not a guest. Without it the client offers no
+    #: "Connect an agent", whose only answer would be a refusal.
+    own_agents_allowed: bool = False
     #: Whom you tagged most recently, newest first — the `@` picker ranks a tie on how
     #: well a name matches by these. Ids only, and yours alone: see
     #: `services/mention_recency.py`.

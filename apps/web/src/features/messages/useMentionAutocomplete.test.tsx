@@ -311,3 +311,24 @@ describe('@channel and @here (M3 · B3)', () => {
     expect(labels(openPicker('')).slice(-2)).toEqual(['channel', 'here']);
   });
 });
+
+describe('somebody who is not here', () => {
+  const people = [person('ana', 'Ana Petrov'), person('zoe', 'Zoe Adams')];
+  const hints = (hook: ReturnType<typeof openPicker>) =>
+    hook.result.current.candidates
+      .filter((candidate) => candidate.kind === 'user')
+      .map((candidate) => [candidate.label, candidate.hint]);
+
+  it('is said to be, before the mention that would not reach them', () => {
+    seed({ people, members: ['me', 'ana'] });
+    expect(hints(openPicker(''))).toEqual([
+      ['Ana Petrov', undefined],
+      ['Zoe Adams', 'not in this channel'],
+    ]);
+  });
+
+  it('is not, in a direct message, which takes nobody new', () => {
+    seed({ people });
+    expect(hints(openPicker('', 'd1')).every(([, hint]) => hint === undefined)).toBe(true);
+  });
+});
