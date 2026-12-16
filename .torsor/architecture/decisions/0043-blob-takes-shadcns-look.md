@@ -237,7 +237,12 @@ attribute. What it decided, and why:
   xterm; a view that is a plain `React.lazy` (the consoles, help, the call surfaces) falls
   to App's error boundary instead, which replaces the toasts with its own Reload. And it
   says nothing while the browser reports itself offline, where the network is the likelier
-  story.
+  story. (Since 2026-12-17 a page also asks. Waiting for a chunk to fail told nothing to a
+  tab that opened nothing new, and its owner went on seeing what had been fixed. Each
+  socket that opens — an update closes them all — fetches the page as served and compares
+  the files it starts from with its own; different ones mean a toast with a Reload button
+  and "Reload to update" in the top bar until it is pressed, and the error boundary says
+  "Blob was updated" in place of "Something broke". Nothing reloads by itself.)
   `scripts/bundle-budget.mjs` fails the build when a first-load chunk carries
   `OVERLAY_SDK` — `data-base-ui-inert`, `--available-height` or `referenceHidden`, strings
   the browser reads and minification keeps — and when no chunk carries any of them,
@@ -579,7 +584,7 @@ The calls made without the user, as the plan listed them and as they turned out:
   the next ⌘K asks for the module again. Chromium and Firefox fetch it again. WebKit keeps a
   failed module for the life of the page and never asks the network twice (seen in the
   production-bundle smoke, 2026-11-21), so there only a reload helps — and
-  `lib/staleBuild.ts`'s "Reload to carry on", shown once as the idle preload fails, is gone
+  `lib/staleBuild.ts`'s notice, shown once as the idle preload fails, is gone
   six seconds later. So the toast itself asks for the reload ("Couldn’t open search. Reload
   the page to try again."), which works in every engine, or, offline, says that instead. A ⌘K pressed
   before the chunk lands draws nothing until it does; keys typed in between go where focus

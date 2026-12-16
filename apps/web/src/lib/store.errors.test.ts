@@ -32,6 +32,11 @@ vi.mock("./api.ts", async (importOriginal) => {
   };
 });
 
+// The listeners `connectStoreToSocket` hangs on the socket, for a case to report a status to.
+const status = vi.hoisted(() => ({ listeners: [] as ((status: string) => void)[] }));
+const checkForNewBuild = vi.hoisted(() => vi.fn(async () => {}));
+vi.mock("./staleBuild.ts", () => ({ checkForNewBuild }));
+
 vi.mock("./socket.ts", () => ({
   socket: {
     send: vi.fn(),
@@ -42,7 +47,10 @@ vi.mock("./socket.ts", () => ({
     onEvent: vi.fn(),
     // Both hand back an unsubscribe, which `connectStoreToSocket` calls on teardown.
     subscribe: vi.fn(() => vi.fn()),
-    onStatus: vi.fn(() => vi.fn()),
+    onStatus: vi.fn((listener: (status: string) => void) => {
+      status.listeners.push(listener);
+      return vi.fn();
+    }),
   },
 }));
 
@@ -154,6 +162,28 @@ describe("coming back online", () => {
     window.dispatchEvent(new Event("online"));
 
     expect(flushed).not.toHaveBeenCalled();
+  });
+});
+
+describe("a socket that opens", () => {
+  it("asks whether the server has a newer build, every time", () => {
+    // An update restarts the server, which closes every socket: the one that opens after
+    // is the first this page can hear of it. The first of all counts too, because a tab
+    // the browser restored may have started from the browser's own copy of the page.
+    status.listeners.length = 0;
+    checkForNewBuild.mockClear();
+    const teardown = connectStoreToSocket();
+    const report = (next: string) => status.listeners.forEach((listen) => listen(next));
+
+    report("connecting");
+    expect(checkForNewBuild).not.toHaveBeenCalled();
+    report("online");
+    expect(checkForNewBuild).toHaveBeenCalledTimes(1);
+    report("offline");
+    report("connecting");
+    report("online");
+    expect(checkForNewBuild).toHaveBeenCalledTimes(2);
+    teardown();
   });
 });
 

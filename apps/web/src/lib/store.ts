@@ -38,6 +38,7 @@ import {
   scheduleDraftSync,
 } from "./draftSync.ts";
 import { api } from "./api.ts";
+import { checkForNewBuild } from "./staleBuild.ts";
 import { showError, useToasts } from "./toasts.ts";
 import { DEFAULT_CALL_SETTINGS } from "./callDefaults.ts";
 import type { CallSession } from "./calls.ts";
@@ -2133,6 +2134,9 @@ export function connectStoreToSocket(): () => void {
   let hasConnectedOnce = false;
   const unsubscribeStatus = socket.onStatus((status) => {
     useStore.setState({ status });
+    // An update restarts the server and so closes every socket: the one that opens after
+    // is this page's first chance to hear that it is out of date.
+    if (status === "online") void checkForNewBuild();
     if (status === "online" && !hasConnectedOnce) {
       hasConnectedOnce = true;
       void useStore.getState().flushOutbox();

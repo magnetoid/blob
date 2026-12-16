@@ -3,7 +3,7 @@
  * The names are the app's and the drawing is Lucide's — the set shadcn ships with, so an
  * icon in a shadcn component and one in a legacy row are the same family. Each export is
  * a thin wrapper that a caller uses exactly as before; only the paths changed hands. Named
- * imports, so the build keeps the forty-one glyphs used here and none of Lucide's others.
+ * imports, so the build keeps the forty-two glyphs used here and none of Lucide's others.
  *
  * Four sizes, named by role rather than by number. There were seven — 13, 14, 15, 16,
  * 17, 18 and 19 — and five stroke weights between 1.7 and 2.2, chosen a call site at a
@@ -54,6 +54,7 @@ import {
   LucidePin,
   LucidePlay,
   LucidePlus,
+  LucideRefreshCw,
   LucideReply,
   LucideScreenShare,
   LucideSearch,
@@ -171,6 +172,8 @@ export const SparkIcon = (p: IconProps) => <Glyph glyph={LucideSparkle} {...p} /
 /** A lifebuoy: report a problem, ask for something. Not a "?" — that reads as
  *  documentation, and this opens a form somebody on the other end answers. */
 export const FeedbackIcon = (p: IconProps) => <Glyph glyph={LucideLifeBuoy} {...p} />;
+
+export const ReloadIcon = (p: IconProps) => <Glyph glyph={LucideRefreshCw} {...p} />;
 
 export const VideoIcon = (p: IconProps) => <Glyph glyph={LucideVideo} {...p} />;
 

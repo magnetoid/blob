@@ -23,8 +23,10 @@
 // The history as source. Written by `pnpm stamp`, and the only copy that survives a
 // build on a host with no repository in its context.
 import { GENERATED_COMMITS, GENERATED_REPO_URL } from './commits.generated.ts';
+import { BUILD_COMMIT_SHORT, constant } from './buildCommit.ts';
 
-declare const __BUILD_COMMIT_SHORT__: string;
+export { BUILD_COMMIT_SHORT };
+
 declare const __BUILD_TIME__: string;
 declare const __BUILD_BRANCH__: string;
 declare const __BUILD_VERSION__: string;
@@ -42,19 +44,6 @@ export interface BuildCommit {
   author: string;
 }
 
-function constant(name: string, value: () => string): string {
-  try {
-    return value();
-  } catch {
-    // A `define` that was never substituted throws a ReferenceError on read. That is
-    // the vitest and tarball case, and it is not an error worth propagating.
-    void name;
-    return '';
-  }
-}
-
-/** The commit this bundle was built from, or "" when the build could not tell. */
-export const BUILD_COMMIT_SHORT = constant('short', () => __BUILD_COMMIT_SHORT__);
 export const BUILD_BRANCH = constant('branch', () => __BUILD_BRANCH__);
 /** ISO instant the bundle was compiled — the closest thing to "when this deployed". */
 export const BUILD_TIME = constant('time', () => __BUILD_TIME__);

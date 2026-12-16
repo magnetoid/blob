@@ -11,15 +11,22 @@ import { create } from 'zustand';
 
 type ToastKind = 'error' | 'info';
 
+/** Something to press beside the words, for a notice that asks for one thing. */
+interface ToastAction {
+  label: string;
+  run: () => void;
+}
+
 export interface Toast {
   id: number;
   kind: ToastKind;
   text: string;
+  action?: ToastAction;
 }
 
 interface ToastState {
   toasts: Toast[];
-  push: (kind: ToastKind, text: string) => void;
+  push: (kind: ToastKind, text: string, action?: ToastAction) => void;
   dismiss: (id: number) => void;
 }
 
@@ -30,13 +37,13 @@ const TOAST_MS = 6000;
 
 export const useToasts = create<ToastState>((set) => ({
   toasts: [],
-  push: (kind, text) => {
+  push: (kind, text, action) => {
     const id = nextId++;
     set((s) => {
       // The same failure repeating (a dead network, a retried action) collapses into
       // one notice rather than a growing stack of identical ones.
       if (s.toasts.some((t) => t.text === text)) return s;
-      return { toasts: [...s.toasts, { id, kind, text }] };
+      return { toasts: [...s.toasts, { id, kind, text, action }] };
     });
     setTimeout(() => {
       set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) }));

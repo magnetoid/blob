@@ -108,3 +108,138 @@ describe('a chunk that will not load', () => {
     expect(notices()).toHaveLength(1);
   });
 });
+
+/**
+ * The other way to learn it: ask. A page nobody reloads opens nothing new either, so no
+ * chunk ever fails and the notice above never comes: a tab went on drawing a window that
+ * had been fixed, and its owner reported the bug again. Every socket that opens is a moment to ask, because an
+ * update closes all of them (`lib/store.ts`, `connectStoreToSocket`).
+ */
+describe('asking whether the server has a newer build', () => {
+  const HTML = (js: string, css = 'index-aaaa.css') =>
+    `<!doctype html><html><head><script src="/theme-boot.js"></script>
+     <script type="module" crossorigin src="/assets/${js}"></script>
+     <link rel="modulepreload" crossorigin href="/assets/react-same.js">
+     <link rel="stylesheet" crossorigin href="/assets/${css}"></head><body><div id="root"></div></body></html>`;
+
+  /** This page, as the build with `js` started it. */
+  function started(js: string) {
+    document.head.innerHTML = new DOMParser().parseFromString(HTML(js), 'text/html').head.innerHTML;
+  }
+
+  function serving(answer: () => Promise<Response>) {
+    const asked = vi.fn<typeof fetch>(() => answer());
+    vi.stubGlobal('fetch', asked);
+    return asked;
+  }
+
+  const page = (html: string, status = 200) => () => Promise.resolve(new Response(html, { status }));
+
+  async function fresh() {
+    vi.resetModules();
+    const { checkForNewBuild, installStaleBuildNotice, useStaleBuild, STALE_BUILD_NOTICE } =
+      await import('./staleBuild.ts');
+    const { useToasts } = await import('./toasts.ts');
+    return {
+      checkForNewBuild,
+      installStaleBuildNotice,
+      stale: () => useStaleBuild.getState().stale,
+      notices: () => useToasts.getState().toasts.filter((t) => t.text === STALE_BUILD_NOTICE),
+      dismiss: () => useToasts.setState({ toasts: [] }),
+    };
+  }
+
+  afterEach(() => {
+    document.head.innerHTML = '';
+    vi.unstubAllGlobals();
+  });
+
+  it('says so when the page it serves starts from other files', async () => {
+    started('index-old1.js');
+    const asked = serving(page(HTML('index-new2.js')));
+    const { checkForNewBuild, stale, notices } = await fresh();
+
+    await checkForNewBuild();
+
+    expect(asked).toHaveBeenCalledTimes(1);
+    expect(asked.mock.calls[0]![0]).toBe('/');
+    // Never the browser's own copy of the page: that is the one that may be old.
+    expect(asked.mock.calls[0]![1]?.cache).toBe('no-cache');
+    expect(stale()).toBe(true);
+    expect(notices()).toHaveLength(1);
+    expect(notices()[0]!.action?.label).toBe('Reload');
+  });
+
+  it('notices an update that only changed the stylesheet', async () => {
+    started('index-old1.js');
+    serving(page(HTML('index-old1.js', 'index-bbbb.css')));
+    const { checkForNewBuild, stale } = await fresh();
+    await checkForNewBuild();
+    expect(stale()).toBe(true);
+  });
+
+  it('says nothing about the same build, whatever the page has loaded since', async () => {
+    started('index-old1.js');
+    // What Vite's helper adds to the head as chunks are opened.
+    document.head.insertAdjacentHTML('beforeend', '<link rel="modulepreload" href="/assets/overlays-x.js">');
+    serving(page(HTML('index-old1.js')));
+    const { checkForNewBuild, stale, notices } = await fresh();
+    await checkForNewBuild();
+    expect(stale()).toBe(false);
+    expect(notices()).toHaveLength(0);
+  });
+
+  it('says it once, and stops asking', async () => {
+    started('index-old1.js');
+    const asked = serving(page(HTML('index-new2.js')));
+    const { checkForNewBuild, stale, notices, dismiss } = await fresh();
+    await checkForNewBuild();
+    dismiss();
+    await checkForNewBuild();
+    expect(asked).toHaveBeenCalledTimes(1);
+    expect(notices()).toHaveLength(0);
+    // The button in the bar is what stays.
+    expect(stale()).toBe(true);
+  });
+
+  it.each([
+    ['an error from a server still starting', page('no available server', 503)],
+    ['a page that is not Blob — a proxy asking for a sign-in', page('<html><body>Sign in</body></html>')],
+    ['no answer at all', () => Promise.reject(new TypeError('Failed to fetch'))],
+  ])('takes %s for no news, and asks again next time', async (_name, answer) => {
+    started('index-old1.js');
+    const asked = serving(answer);
+    const { checkForNewBuild, stale } = await fresh();
+    await checkForNewBuild();
+    expect(stale()).toBe(false);
+    await checkForNewBuild();
+    expect(asked).toHaveBeenCalledTimes(2);
+  });
+
+  // The view that asked for the chunk is drawing "Something broke", and what it should say
+  // turns on the answer (`components/ErrorBoundary.tsx`). Asked every time, where the notice
+  // is said once: the first failure may have been the network's.
+  it('asks as well when a chunk will not load', async () => {
+    started('index-old1.js');
+    const asked = serving(page('no available server', 503));
+    const { stale, installStaleBuildNotice } = await fresh();
+    stops.push(installStaleBuildNotice());
+
+    window.dispatchEvent(new Event('vite:preloadError'));
+    await vi.waitFor(() => expect(asked).toHaveBeenCalledTimes(1));
+    expect(stale()).toBe(false);
+
+    serving(page(HTML('index-new2.js')));
+    window.dispatchEvent(new Event('vite:preloadError'));
+    await vi.waitFor(() => expect(stale()).toBe(true));
+  });
+
+  it('asks nothing in the dev server, whose page names no built file', async () => {
+    document.head.innerHTML = '<script type="module" src="/src/main.tsx"></script>';
+    const asked = serving(page(HTML('index-new2.js')));
+    const { checkForNewBuild, stale } = await fresh();
+    await checkForNewBuild();
+    expect(asked).not.toHaveBeenCalled();
+    expect(stale()).toBe(false);
+  });
+});

@@ -32,9 +32,11 @@ import {
   FeedbackIcon,
   MembersIcon,
   MessagesIcon,
+  ReloadIcon,
   SearchIcon,
 } from '../../components/Icon.tsx';
 import { hasUnseenRelease } from '../../lib/changelog.ts';
+import { reload, useStaleBuild } from '../../lib/staleBuild.ts';
 
 const AccountMenuLazy = lazyDropdown(() => import('./AccountMenu.tsx'));
 
@@ -152,6 +154,7 @@ export function TopBar({ onFeedback, view, minimal = false, brand = true, onSear
         </>
       )}
 
+      <ReloadToUpdate />
       <AccountControl onFeedback={onFeedback} />
     </header>
   );
@@ -191,6 +194,29 @@ function ListTrigger() {
       }}
     >
       <PanelLeftIcon />
+    </Button>
+  );
+}
+
+/**
+ * The way to the new version, once the server has one (`lib/staleBuild.ts`). The notice
+ * that says so is gone in a few seconds and a tab is mostly updated behind somebody's back,
+ * so this stays until it is pressed — here, because the bar is on every signed-in page and
+ * a button in it covers nothing. In the brand's colour: it is the one thing on the bar that
+ * asks to be pressed.
+ */
+function ReloadToUpdate() {
+  const stale = useStaleBuild((s) => s.stale);
+  if (!stale) return null;
+  return (
+    <Button
+      size="sm"
+      className="flex-none bg-sidebar-primary text-sidebar-primary-foreground hover:bg-sidebar-primary/80 max-md:w-8 max-md:px-0"
+      onClick={reload}
+      title="Blob was updated. Reload to get the new version."
+    >
+      <ReloadIcon size="sm" />
+      <span className="max-md:sr-only">Reload to update</span>
     </Button>
   );
 }

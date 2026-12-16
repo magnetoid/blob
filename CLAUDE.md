@@ -581,7 +581,11 @@ Eight rules the file will not tell you on its own:
   the failed module may refuse it until a reload, and a chunk a deploy has replaced answers
   404 however often it is asked. For both, `lib/staleBuild.ts` answers Vite's
   `vite:preloadError` with one toast per page telling the person to reload, and leaves the
-  default alone so the import still fails into `lazyOverlay`. `scripts/bundle-budget.mjs`
+  default alone so the import still fails into `lazyOverlay`. The same module asks, at every
+  socket that opens (an update closes them all), whether the served page starts from files
+  this one never loaded; if so the toast says it with a Reload button, "Reload to update"
+  stays in the top bar, and the error boundary — where a view whose chunk is gone lands —
+  says "Blob was updated". It never reloads for anybody. `scripts/bundle-budget.mjs`
   fails the build if Base UI's overlay code reaches a first-load chunk, so first-load code
   never imports `ui/dialog`, `ui/alert-dialog`, `ui/dropdown-menu` or `ui/popover`. The
   dialog's shell paints and scrolls nothing: the first element of its body is the panel
