@@ -17,6 +17,14 @@ concurrency:
 permissions:
   contents: read
 
+# Docker Hub's images come through Google's public mirror of it, `mirror.gcr.io`, which
+# asks for no account. Docker Hub refused these runners three runs in a row on 2026-12-16
+# (429), and while it does nothing can be tested, so nothing can ship. The mirror serves
+# the same images under the same digests. The Dockerfile and the production compose file
+# still name Docker Hub, so a fork and a server fetch as they always did; what changes is
+# where this workflow gets them, the base images of the app it publishes included. The
+# build and the compose boot fall back to Docker Hub when the mirror lacks an image; the
+# two service containers cannot.
 jobs:
   # tsc + ruff + mypy --strict + the full pytest suite. The integration tests run
   # against real Postgres and Redis, because what they assert — idempotent inserts,
@@ -27,7 +35,7 @@ jobs:
 
     services:
       postgres:
-        image: postgres:16-alpine
+        image: mirror.gcr.io/library/postgres:16-alpine
         env:
           POSTGRES_USER: blob
           POSTGRES_PASSWORD: blob
@@ -37,7 +45,7 @@ jobs:
           --health-cmd "pg_isready -U blob -d blob_test"
           --health-interval 5s --health-timeout 5s --health-retries 20
       redis:
-        image: redis:7-alpine
+        image: mirror.gcr.io/library/redis:7-alpine
         ports: ['6379:6379']
         options: >-
           --health-cmd "redis-cli ping"
@@ -144,7 +152,14 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      # The builder is itself an image, and it fetches the Dockerfile's base images on its
+      # own, so the mirror is named twice: once for it and once to it.
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          driver-opts: image=mirror.gcr.io/moby/buildkit:buildx-stable-1
+          buildkitd-config-inline: |
+            [registry."docker.io"]
+              mirrors = ["mirror.gcr.io"]
 
       - name: Build the image
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
@@ -205,7 +220,24 @@ jobs:
           SERVICE_PASSWORD_MINIO: ciMinioPassword123
           # Where a browser on the runner reaches storage for a presigned upload.
           S3_PUBLIC_ENDPOINT: http://localhost:9000
-        run: docker compose up -d --wait --wait-timeout 240
+        # Docker Hub's images are fetched from the mirror and given the names the compose
+        # file uses, read out of that file so they cannot drift from what production runs.
+        # One the mirror lacks is left for compose to pull from Docker Hub.
+        run: |
+          images=$(docker compose config --images | sort -u)
+          for image in $images; do
+            case "${image%%/*}" in
+              "$image") mirrored="mirror.gcr.io/library/$image" ;;
+              *.* | *:* | localhost) continue ;;
+              *) mirrored="mirror.gcr.io/$image" ;;
+            esac
+            if docker pull -q "$mirrored"; then
+              docker tag "$mirrored" "$image"
+            else
+              echo "::warning::$mirrored could not be pulled; compose will ask Docker Hub"
+            fi
+          done
+          docker compose up -d --wait --wait-timeout 240
 
       - name: The app is live and its dependencies are reachable
         run: |
