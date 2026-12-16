@@ -16,11 +16,13 @@
   padding: 0 var(--pane-gutter);
   border-bottom: 1px solid var(--hairline-soft);
   /* Measured by the rules at the foot of this block. Where an engine gives a container
-     layout containment it is a stacking context as well, so it is placed above the list
-     on purpose: the pinned messages hang from this header and over that list. */
+     layout containment it is a stacking context as well, so it is placed on purpose: the
+     pinned messages hang from this header over the list, and `--z-popover` on them counts
+     only in here. One step above the bars that stick to the list, or "3 new messages"
+     covers the first pin; below a thread's panel and the drop overlay, which cover it. */
   container: pane-header / inline-size;
   position: relative;
-  z-index: var(--z-sticky);
+  z-index: calc(var(--z-sticky) + 1);
 }
 
 .pane-pins {
