@@ -32,7 +32,6 @@ import { AgentsView } from '../features/agentic/AgentsView.tsx';
 import { DecisionsView } from '../features/decisions/DecisionsView.tsx';
 import { SavedView } from '../features/messages/SavedView.tsx';
 import { FilesView } from '../features/messages/FilesView.tsx';
-import { WhatsNewView } from '../features/settings/WhatsNewView.tsx';
 import { SERVER_ACCESS, canOpen, serverLanding, viewerOf } from '../features/console/access.ts';
 import { ThreadPanelSlot } from '../features/messages/ThreadPanel.tsx';
 import { BrowseChannels } from '../features/channels/BrowseChannels.tsx';
@@ -62,6 +61,11 @@ const SettingsConsole = lazy(() =>
 // that most sessions never open, and it has no business in everyone's first paint.
 const HelpView = lazy(() =>
   import('../features/help/HelpView.tsx').then((m) => ({ default: m.HelpView })),
+);
+// The commit history the page lists is stamped into the bundle (`lib/buildInfo.ts`): sixty
+// subjects, which were on the first load while the page was.
+const WhatsNewView = lazy(() =>
+  import('../features/settings/WhatsNewView.tsx').then((m) => ({ default: m.WhatsNewView })),
 );
 // Lazy for the W2 ratchet: LiveKit is most of a megabyte, and neither belongs in the
 // main chunk that everyone who never joins a call still pays for.
@@ -585,7 +589,11 @@ export function Workspace({ onSignedOut }: { onSignedOut: () => void }) {
         )}
         {view === 'scheduled' && <ScheduledView />}
         {view === 'drafts' && <DraftsView />}
-        {view === 'changelog' && <WhatsNewView />}
+        {view === 'changelog' && (
+          <Suspense fallback={<main className="pane" />}>
+            <WhatsNewView />
+          </Suspense>
+        )}
         {view === 'help' && (
           <Suspense fallback={<main className="pane" />}>
             <HelpView />

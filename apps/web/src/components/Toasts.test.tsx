@@ -57,6 +57,21 @@ describe('the toast stack', () => {
     expect([...toasts].map((toast) => toast.getAttribute('data-kind'))).toEqual(['error', 'info']);
   });
 
+  it('offers what a notice asks for, beside it', () => {
+    // "Reload" in words and no button is a notice that leaves the person to find the key.
+    const run = vi.fn();
+    render(<Toasts />);
+    act(() => {
+      useToasts.getState().push('info', 'Blob was updated.', { label: 'Reload', run });
+      useToasts.getState().push('info', 'saved');
+    });
+
+    const buttons = screen.getAllByRole('button', { name: 'Reload' });
+    expect(buttons).toHaveLength(1);
+    fireEvent.click(buttons[0]!);
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+
   it('puts a new toast into that same region rather than a new one', () => {
     // The property that makes it audible: the element does not change identity, so the
     // message is a *change* to a region that was already being watched.

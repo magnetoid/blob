@@ -17,7 +17,7 @@
  * palette, and the next ⌘K asks for the module again, since `lazyModule` forgets a failed
  * import. Chromium and Firefox fetch it again; WebKit keeps a module that failed for the
  * life of the page and answers the same failure without asking the network, so there only a
- * reload helps. `lib/staleBuild.ts`'s "Reload to carry on" says so once per page, as the idle
+ * reload helps. `lib/staleBuild.ts`'s notice says so once per page, as the idle
  * preload fails, and is gone six seconds later — long before a ⌘K, as a rule. So the
  * palette's own toast says it: reload, which works in every engine, never "try again", which
  * would be wrong in one engine in three. Offline, a reload would lose the page, so it says

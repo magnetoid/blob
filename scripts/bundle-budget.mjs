@@ -12,12 +12,12 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 
-// The measured first load rounded up, plus 1 KB. The entry chunk carries the last commits'
-// subjects for "What's new" (vite.config.ts), so the same code weighs a few hundred bytes
-// more or less from one commit to the next — 239.6 KB, then 239.7, for one tree under
-// Vite 6 — and a budget with no room would fail a docs commit, a merge ref or a squash for
-// nothing the app does. Lower it with the app, keeping the 1 KB.
-const BUDGET_KB = 237;
+// The measured first load rounded up, plus 1 KB, so a small fix is not a budget change.
+// Lower it with the app, keeping the 1 KB. "What's new" lists the last commits' subjects
+// (vite.config.ts), and while that page was on the first load they were too: 7 KB, and a
+// number that moved with the history instead of the code. Keep it, and `lib/buildInfo.ts`
+// with it, off this path; an error report names its build from `lib/buildCommit.ts`.
+const BUDGET_KB = 233;
 // The same rule for the stylesheet, which every first paint also waits for. Tailwind's
 // utilities land in it from every converted file, lazy chunks' files included — phase 3's
 // consoles took it from 40.7 to 46.2 KB with none of their JavaScript in the first load —

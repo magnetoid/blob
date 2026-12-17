@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 /**
- * The app's forty-one icons are Lucide's, drawn at Blob's four sizes with Blob's strokes.
+ * The app's forty-two icons are Lucide's, drawn at Blob's four sizes with Blob's strokes.
  *
  * What a caller relies on is the name, the `size` role and the weight that goes with it,
  * and that an icon is decoration unless it says otherwise — not which paths are inside. So
@@ -33,9 +33,10 @@ function draw(Icon: AnyIcon, props: Omit<SVGProps<SVGSVGElement>, 'size'> & { si
 describe('the icon set', () => {
   // Thirty-nine since the consoles' menu button became the Sidebar's own trigger and
   // MenuIcon lost its last caller; forty-one since the channel list took the top bar's
-  // places: Activity's bell, and Tasks' own list, which gave Files back its sheet of paper.
-  it('is the forty-one names the app already imports', () => {
-    expect(icons).toHaveLength(41);
+  // places: Activity's bell, and Tasks' own list, which gave Files back its sheet of paper;
+  // forty-two since the bar offers the reload to a new version.
+  it('is the forty-two names the app already imports', () => {
+    expect(icons).toHaveLength(42);
     expect(icons.every(([name]) => name.endsWith('Icon'))).toBe(true);
   });
 
@@ -64,7 +65,7 @@ describe('the icon set', () => {
       return glyph;
     });
     expect(glyphs.every(Boolean)).toBe(true);
-    expect(new Set(glyphs).size).toBe(41);
+    expect(new Set(glyphs).size).toBe(42);
   });
 
   it('carries the weight with the size, and the few optical corrections on top', () => {

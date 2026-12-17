@@ -10,7 +10,7 @@
  */
 
 import { api, ApiError } from './api.ts';
-import { BUILD_COMMIT_SHORT } from './buildInfo.ts';
+import { BUILD_COMMIT_SHORT } from './buildCommit.ts';
 
 const MAX_PER_PAGE = 10;
 const sent = new Set<string>();

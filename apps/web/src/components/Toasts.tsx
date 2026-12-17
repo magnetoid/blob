@@ -15,10 +15,12 @@ import { usePresence } from '../lib/usePresence.ts';
 /**
  * Fixed at the bottom of the screen, centred, above every dialog (`--z-toast`): a failure
  * notice must survive an open modal. It catches no clicks itself, so an empty one costs
- * nothing; each toast takes them back.
+ * nothing; each toast takes them back. The stack spans the screen and centres what is in
+ * it: placed by `left: 50%` it could be no wider than the half that was left, which on a
+ * phone stood a sentence up as a column of words over the message box.
  */
 const STACK =
-  'toast-stack pointer-events-none fixed bottom-4 left-1/2 z-(--z-toast) flex -translate-x-1/2 flex-col gap-2';
+  'toast-stack pointer-events-none fixed inset-x-4 bottom-4 z-(--z-toast) flex flex-col items-center gap-2';
 
 /**
  * shadcn's toast surface. The edge says which kind it is — a failure in the destructive
@@ -45,6 +47,13 @@ const DISMISS = [
   'shrink-0 cursor-pointer rounded-sm px-1 py-0.5 text-lg leading-none text-muted-foreground',
   'pointer-coarse:min-h-11 pointer-coarse:min-w-11',
   'transition-[color,scale] duration-(--dur-fast) hover:text-foreground active:scale-(--motion-press)',
+].join(' ');
+
+/** The one thing a notice asks for, in words: the weight of a link, the height of a
+ *  finger under a coarse pointer. */
+const ACTION = [
+  'shrink-0 cursor-pointer rounded-sm px-1 py-0.5 text-sm font-medium text-primary',
+  'pointer-coarse:min-h-11 underline-offset-4 hover:underline',
 ].join(' ');
 
 /**
@@ -143,20 +152,27 @@ function ToastItem({ toast, open, onDismiss, onGone }: ItemProps) {
     // there rather than on a new one, so a leaving toast is not announced a second time.
     <div ref={ref} className={TOAST} data-slot="toast" data-kind={toast.kind} data-state={state}>
       <span className={TEXT}>{toast.text}</span>
-      {/* Gone the moment the toast starts leaving. `pointer-events: none` stops the
+      {/* Both gone the moment the toast starts leaving. `pointer-events: none` stops the
           pointer and nothing else — a leaving toast would still be in the tab order,
           offering a control that dismisses what is already dismissed. Removing the
-          button rather than marking the toast `inert`, because `inert` takes the text
+          buttons rather than marking the toast `inert`, because `inert` takes the text
           out of the live region, and removal is not what a live region announces. */}
       {state === 'open' && (
-        <button
-          type="button"
-          className={DISMISS}
-          aria-label="Dismiss notice"
-          onClick={() => onDismiss(toast.id)}
-        >
-          ×
-        </button>
+        <>
+          {toast.action && (
+            <button type="button" className={ACTION} onClick={toast.action.run}>
+              {toast.action.label}
+            </button>
+          )}
+          <button
+            type="button"
+            className={DISMISS}
+            aria-label="Dismiss notice"
+            onClick={() => onDismiss(toast.id)}
+          >
+            ×
+          </button>
+        </>
       )}
     </div>
   );
