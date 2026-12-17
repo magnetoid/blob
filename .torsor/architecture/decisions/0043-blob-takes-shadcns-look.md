@@ -241,8 +241,10 @@ attribute. What it decided, and why:
   tab that opened nothing new, and its owner went on seeing what had been fixed. Each
   socket that opens — an update closes them all — fetches the page as served and compares
   the files it starts from with its own; different ones mean a toast with a Reload button
-  and "Reload to update" in the top bar until it is pressed, and the error boundary says
-  "Blob was updated" in place of "Something broke". Nothing reloads by itself.)
+  and "Reload to update" in the top bar until it is pressed. A chunk that will not load
+  asks the same before it is called an update, and the error boundary says "Blob was
+  updated" for a view whose chunk went with one, with the workspace as its other exit; a
+  crash in an old tab is still "Something broke". Nothing reloads by itself.)
   `scripts/bundle-budget.mjs` fails the build when a first-load chunk carries
   `OVERLAY_SDK` — `data-base-ui-inert`, `--available-height` or `referenceHidden`, strings
   the browser reads and minification keeps — and when no chunk carries any of them,

@@ -6,16 +6,19 @@
  * has open. This catches it, says so, and offers the two exits that always exist:
  * try rendering again, or reload the app.
  *
- * Except after an update. The consoles and the other views that are not on the first load
- * are files named for their build, so a tab from before the update asks for one that is
- * gone, and `lazy()` throws the rejection here. The same file is missing however often it
- * is asked for, so "Try again" is not offered, and the words are about the update
- * (`lib/staleBuild.ts`, which the failed import sets asking).
+ * A view whose file would not load is the other thing that lands here. The consoles and the
+ * rest of what is not on the first load are files named for their build, so a tab from
+ * before an update asks for one that is gone (`lib/staleBuild.ts`). `lazy()` keeps that
+ * failure, so trying again would draw this same card: the exits are the reload, which is
+ * also what brings the new version, and the workspace, which needs no file and costs
+ * neither a call nor, offline, the page.
  */
 
 import { Component, type ReactNode } from 'react';
 import { reportClientError } from '../lib/clientErrors.ts';
-import { reload, useStaleBuild } from '../lib/staleBuild.ts';
+import { failureMessage } from '../lib/lazyModule.ts';
+import { navigate } from '../lib/router.ts';
+import { isMissingChunk, reload, useStaleBuild } from '../lib/staleBuild.ts';
 
 interface Props {
   children: ReactNode;
@@ -23,13 +26,15 @@ interface Props {
 
 interface State {
   failed: boolean;
+  /** Whether what failed was the view's file rather than the view. */
+  missing: boolean;
 }
 
 export class ErrorBoundary extends Component<Props, State> {
-  override state: State = { failed: false };
+  override state: State = { failed: false, missing: false };
 
-  static getDerivedStateFromError(): State {
-    return { failed: true };
+  static getDerivedStateFromError(error: unknown): State {
+    return { failed: true, missing: isMissingChunk(error) };
   }
 
   override componentDidCatch(error: unknown): void {
@@ -40,32 +45,59 @@ export class ErrorBoundary extends Component<Props, State> {
 
   override render(): ReactNode {
     if (!this.state.failed) return this.props.children;
-    return <Failed onRetry={() => this.setState({ failed: false })} />;
+    const again = () => this.setState({ failed: false, missing: false });
+    return this.state.missing ? <Missing onLeave={again} /> : <Crashed onRetry={again} />;
   }
 }
 
-function Failed({ onRetry }: { onRetry: () => void }) {
+function Crashed({ onRetry }: { onRetry: () => void }) {
+  return (
+    <Card title="Something broke" text="The view hit an error it couldn’t recover from.">
+      <button type="button" className="btn btn-primary" onClick={onRetry}>
+        Try again
+      </button>
+      <button type="button" className="btn" onClick={reload}>
+        Reload
+      </button>
+    </Card>
+  );
+}
+
+function Missing({ onLeave }: { onLeave: () => void }) {
   const stale = useStaleBuild((s) => s.stale);
+  return (
+    <Card
+      title={stale ? 'Blob was updated' : 'Something broke'}
+      text={
+        stale
+          ? 'This tab still has the old version, which can’t open this page any more. Reload to get the new one.'
+          : failureMessage('this page')
+      }
+    >
+      <button type="button" className="btn btn-primary" onClick={reload}>
+        Reload
+      </button>
+      <button
+        type="button"
+        className="btn"
+        onClick={() => {
+          navigate('/');
+          onLeave();
+        }}
+      >
+        Back to workspace
+      </button>
+    </Card>
+  );
+}
+
+function Card({ title, text, children }: { title: string; text: string; children: ReactNode }) {
   return (
     <div className="auth">
       <div className="auth-card">
-        <h1>{stale ? 'Blob was updated' : 'Something broke'}</h1>
-        <p className="muted">
-          {stale
-            ? 'This tab still has the old version, which can’t open this page any more. Reload to get the new one.'
-            : 'The view hit an error it couldn’t recover from.'}{' '}
-          Your messages are safe on the server.
-        </p>
-        <div style={{ display: 'flex', gap: 8 }}>
-          {!stale && (
-            <button type="button" className="btn btn-primary" onClick={onRetry}>
-              Try again
-            </button>
-          )}
-          <button type="button" className={stale ? 'btn btn-primary' : 'btn'} onClick={reload}>
-            Reload
-          </button>
-        </div>
+        <h1>{title}</h1>
+        <p className="muted">{text} Your messages are safe on the server.</p>
+        <div style={{ display: 'flex', gap: 8 }}>{children}</div>
       </div>
     </div>
   );

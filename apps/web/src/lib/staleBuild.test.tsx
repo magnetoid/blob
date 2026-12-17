@@ -21,7 +21,7 @@ const asked = { count: 0, prevented: [] as boolean[] };
  * Fresh copies of everything that keeps state between calls — the notice's "said it", the
  * toasts, the overlay loader's memo — over an overlay chunk a deploy has replaced.
  */
-async function withTheChunkGone() {
+async function withTheChunkGone({ updated }: { updated: boolean }) {
   vi.resetModules();
   asked.count = 0;
   asked.prevented = [];
@@ -35,14 +35,24 @@ async function withTheChunkGone() {
     asked.prevented.push(event.defaultPrevented);
     throw error;
   });
-  const { installStaleBuildNotice, STALE_BUILD_NOTICE } = await import('./staleBuild.ts');
+  // This page is of one build; the server has the same one, or has moved on.
+  document.head.innerHTML = '<script type="module" src="/assets/index-old1.js"></script>';
+  const served = `<script type="module" src="/assets/index-${updated ? 'new2' : 'old1'}.js"></script>`;
+  vi.stubGlobal('fetch', () => Promise.resolve(new Response(served)));
+  const { installStaleBuildNotice, MISSING_CHUNK_NOTICE, STALE_BUILD_NOTICE } = await import('./staleBuild.ts');
   const { useToasts } = await import('./toasts.ts');
   const { loadOverlays } = await import('./overlays.ts');
   const { lazyOverlay } = await import('../components/lazyOverlay.tsx');
   const stop = installStaleBuildNotice();
   stops.push(stop);
-  const notices = () => useToasts.getState().toasts.filter((t) => t.text === STALE_BUILD_NOTICE);
-  return { useToasts, loadOverlays, lazyOverlay, notices };
+  const said = (text: string) => useToasts.getState().toasts.filter((t) => t.text === text);
+  return {
+    useToasts,
+    loadOverlays,
+    lazyOverlay,
+    notices: () => said(STALE_BUILD_NOTICE),
+    missing: () => said(MISSING_CHUNK_NOTICE),
+  };
 }
 
 const stops: (() => void)[] = [];
@@ -50,13 +60,15 @@ const stops: (() => void)[] = [];
 afterEach(() => {
   cleanup();
   for (const stop of stops.splice(0)) stop();
+  document.head.innerHTML = '';
+  vi.unstubAllGlobals();
   vi.restoreAllMocks();
   vi.doUnmock(BARREL);
 });
 
 describe('a chunk that will not load', () => {
   it('says once that Blob was updated, however many overlays then try', async () => {
-    const { useToasts, lazyOverlay, notices } = await withTheChunkGone();
+    const { useToasts, lazyOverlay, notices } = await withTheChunkGone({ updated: true });
     const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
     const overlays = () => [1, 2, 3].map(() => lazyOverlay(() => () => null));
 
@@ -71,7 +83,7 @@ describe('a chunk that will not load', () => {
     );
     await vi.waitFor(() => expect(logged).toHaveBeenCalledTimes(3));
     expect(asked.count).toBe(1);
-    expect(notices()).toHaveLength(1);
+    await vi.waitFor(() => expect(notices()).toHaveLength(1));
 
     // They read it and close it, and go on opening things. Every opening asks again —
     // and fails again, the old file being gone — but the news is not new.
@@ -96,16 +108,42 @@ describe('a chunk that will not load', () => {
   });
 
   it('waits while the browser is offline, where the network is the likelier story', async () => {
-    const { loadOverlays, notices } = await withTheChunkGone();
+    const { useToasts, loadOverlays, notices } = await withTheChunkGone({ updated: true });
     const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
 
     await expect(loadOverlays()).rejects.toThrow();
-    expect(notices()).toHaveLength(0);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(useToasts.getState().toasts).toHaveLength(0);
 
     // Back online and still failing: now it is the build.
     online.mockReturnValue(true);
     await expect(loadOverlays()).rejects.toThrow();
-    expect(notices()).toHaveLength(1);
+    await vi.waitFor(() => expect(notices()).toHaveLength(1));
+  });
+
+  // A file can go missing with no update behind it, and an overlay that will not load draws
+  // nothing at all: something has to be said, and it has to be true.
+  it('does not call it an update when the server still has this build', async () => {
+    const { loadOverlays, notices, missing } = await withTheChunkGone({ updated: false });
+
+    await expect(loadOverlays()).rejects.toThrow();
+
+    await vi.waitFor(() => expect(missing()).toHaveLength(1));
+    expect(missing()[0]!.action?.label).toBe('Reload');
+    expect(notices()).toHaveLength(0);
+  });
+
+  it('knows the error of a missing file from any other', async () => {
+    const { loadOverlays } = await withTheChunkGone({ updated: false });
+    const { isMissingChunk } = await import('./staleBuild.ts');
+    const error = new TypeError('Importing a module script failed.');
+
+    // The same words, from somewhere else: what counts is that the helper reported it.
+    expect(isMissingChunk(error)).toBe(false);
+    window.dispatchEvent(Object.assign(new Event('vite:preloadError'), { payload: error }));
+    expect(isMissingChunk(error)).toBe(true);
+    expect(isMissingChunk('a string somebody threw')).toBe(false);
+    await expect(loadOverlays()).rejects.toThrow();
   });
 });
 
@@ -216,9 +254,9 @@ describe('asking whether the server has a newer build', () => {
     expect(asked).toHaveBeenCalledTimes(2);
   });
 
-  // The view that asked for the chunk is drawing "Something broke", and what it should say
-  // turns on the answer (`components/ErrorBoundary.tsx`). Asked every time, where the notice
-  // is said once: the first failure may have been the network's.
+  // What the notice may claim turns on the answer, and so does what stands where the view
+  // would have been (`components/ErrorBoundary.tsx`). Asked every time, where each notice is
+  // said once: the first failure may have been the network's.
   it('asks as well when a chunk will not load', async () => {
     started('index-old1.js');
     const asked = serving(page('no available server', 503));

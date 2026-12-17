@@ -92,7 +92,9 @@ export function TopBar({ onFeedback, view, minimal = false, brand = true, onSear
 
       {minimal ? (
         <>
-          <div className="flex min-w-0 flex-1 justify-center">
+          {/* The one part of the bar that gives way, so its word goes by the room it was
+              left and not by the window: on the narrowest phone that is under 6.5rem. */}
+          <div className="@container flex min-w-0 flex-1 justify-center">
             <Button
               variant="outline"
               className="h-8 w-full max-w-md min-w-0 gap-2 rounded-full bg-card px-3.5 text-muted-foreground shadow-xs"
@@ -101,7 +103,7 @@ export function TopBar({ onFeedback, view, minimal = false, brand = true, onSear
               title="Search"
             >
               <SearchIcon size="lg" />
-              <span>Search</span>
+              <span className="@max-[6.5rem]:sr-only">Search</span>
             </Button>
           </div>
           {isAdmin && (
@@ -203,7 +205,8 @@ function ListTrigger() {
  * that says so is gone in a few seconds and a tab is mostly updated behind somebody's back,
  * so this stays until it is pressed — here, because the bar is on every signed-in page and
  * a button in it covers nothing. In the brand's colour: it is the one thing on the bar that
- * asks to be pressed.
+ * asks to be pressed. Its words wait for a wider bar than the others' do, because with them
+ * Search was down to its icon on a tablet.
  */
 function ReloadToUpdate() {
   const stale = useStaleBuild((s) => s.stale);
@@ -211,12 +214,12 @@ function ReloadToUpdate() {
   return (
     <Button
       size="sm"
-      className="flex-none bg-sidebar-primary text-sidebar-primary-foreground hover:bg-sidebar-primary/80 max-md:w-8 max-md:px-0"
+      className="flex-none bg-sidebar-primary text-sidebar-primary-foreground hover:bg-sidebar-primary/80 max-lg:w-8 max-lg:px-0"
       onClick={reload}
       title="Blob was updated. Reload to get the new version."
     >
       <ReloadIcon size="sm" />
-      <span className="max-md:sr-only">Reload to update</span>
+      <span className="max-lg:sr-only">Reload to update</span>
     </Button>
   );
 }
